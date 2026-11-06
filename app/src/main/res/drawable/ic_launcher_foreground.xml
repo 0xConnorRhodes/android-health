@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Heart, centered in the adaptive-icon safe zone -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,74
+            C54,74 38,63 32,53
+            C27,45 29,36 37,33
+            C44,30 50,34 54,40
+            C58,34 64,30 71,33
+            C79,36 81,45 76,53
+            C70,63 54,74 54,74 Z" />
+</vector>
