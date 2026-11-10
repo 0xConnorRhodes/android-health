@@ -4,8 +4,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
     <application
         android:name=".HealthApp"
         android:allowBackup="true"
@@ -28,28 +26,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="health" android:host="chat" />
-            </intent-filter>
         </activity>
-
-        <receiver
-            android:name=".notifications.ReplyActionReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.connor.health.action.REPLY" />
-            </intent-filter>
-        </receiver>
-
-        <service
-            android:name=".push.HealthPushService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

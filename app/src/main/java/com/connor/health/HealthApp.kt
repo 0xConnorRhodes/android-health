@@ -4,20 +4,16 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.connor.health.data.AgentClient
 import com.connor.health.data.Couch
 import com.connor.health.data.FoodLogRepository
 import com.connor.health.data.LibraryRepository
 import com.connor.health.data.SettingsRepository
 import com.connor.health.data.Telemetry
-import com.connor.health.notifications.AppVisibility
-import com.connor.health.notifications.ChatNotifier
 
 class HealthApp : Application() {
     val couch: Couch by lazy { Couch() }
     val foodLog: FoodLogRepository by lazy { FoodLogRepository(couch) }
     val library: LibraryRepository by lazy { LibraryRepository(couch) }
-    val agent: AgentClient by lazy { AgentClient() }
     val settings: SettingsRepository by lazy { SettingsRepository(couch) }
 
     override fun onCreate() {
@@ -27,15 +23,12 @@ class HealthApp : Application() {
         Telemetry.flushPendingCrash()
         Telemetry.event("app_open")
         installCrashHandler()
-        ChatNotifier.ensureChannel(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                AppVisibility.inForeground = true
+                Telemetry.event("app_foreground")
             }
 
             override fun onStop(owner: LifecycleOwner) {
-                AppVisibility.inForeground = false
-                AppVisibility.markBackgrounded()
                 Telemetry.event("app_background")
             }
         })

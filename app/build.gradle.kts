@@ -49,20 +49,6 @@ android {
             appSecret("couchPassword", """["app"]["token"]""")
         )
 
-        // Agent-messenger backend (agents.example.com) for chatting with
-        // the assistant. Shared personal-infra API key (api/serverKey).
-        buildConfigField(
-            "String",
-            "AGENT_URL",
-            "\"https://agents.example.com\""
-        )
-        buildConfigField(
-            "String",
-            "AGENT_API_KEY",
-            appSecret("apiServerKey", """["api"]["serverKey"]""")
-        )
-        buildConfigField("String", "AGENT_NAME", "\"food-log\"")
-
         // Content hash of the app source, passed by scripts/android-release as
         // -Papp.sourceHash. Baked into the APK so the release script can verify
         // the built APK matches the source it was invoked against. Defaults to
@@ -106,7 +92,7 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // HTTP client for direct CouchDB + the messaging REST API.
+    // HTTP client for direct CouchDB.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     implementation("androidx.compose.ui:ui")
@@ -116,10 +102,4 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Markdown rendering for agent replies (Compose-native, Material 3),
-    // same library as messenger.
-    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.27.0")
-
-    // Wake-the-app ping when a generation settles (ntfy / other distributor).
-    implementation("org.unifiedpush.android:connector:3.0.10")
 }
