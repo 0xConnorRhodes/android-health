@@ -9,7 +9,7 @@
 PKG="${E2E_PKG:?}"
 
 e2e_launch "$PKG/.MainActivity"
-e2e_wait_text "Food" 30
+e2e_wait_text "FOOD" 30
 
 e2e_tap_text "Library"
 e2e_wait_text "Food library" 20

@@ -8,7 +8,7 @@ landing must show "Weight" with a value label.
 PKG="${E2E_PKG:?}"
 
 e2e_launch "$PKG/.MainActivity"
-e2e_wait_text "Food" 30
+e2e_wait_text "FOOD" 30
 
 # "Metrics" appears only in the bottom nav from the Today screen.
 e2e_tap_text "Metrics"

@@ -32,8 +32,8 @@ sys.exit(f"node not found: {target}")
 
 e2e_launch "$PKG/.MainActivity"
 
-# Today lands first: a section header or the calories row.
-e2e_wait_text "Food" 30
+# Today lands first: the FOOD section header (SectionHeader uppercases).
+e2e_wait_text "FOOD" 30
 
 # All four tabs exist in the bottom nav (exact labels).
 e2e_assert_text "Today"
@@ -60,6 +60,6 @@ e2e_screenshot 04-metrics
 
 # Back to Today.
 tap_tab "Today"
-e2e_wait_text "Food" 15
+e2e_wait_text "FOOD" 15
 
 echo "e2e: PASS — four tabs present, each lands on its screen"

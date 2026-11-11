@@ -11,7 +11,7 @@
 PKG="${E2E_PKG:?}"
 
 e2e_launch "$PKG/.MainActivity"
-e2e_wait_text "Food" 30
+e2e_wait_text "FOOD" 30
 
 # Gear icon (content-desc "Settings") opens the targets dialog.
 e2e_tap_text "Settings"
