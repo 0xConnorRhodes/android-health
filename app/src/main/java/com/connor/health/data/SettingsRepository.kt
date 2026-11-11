@@ -11,24 +11,27 @@ import org.json.JSONObject
 import java.time.Instant
 
 /**
- * App-wide settings stored in CouchDB so they can be shared with other clients
- * (e.g. the food_log web app). All values live in a single document:
+ * App-wide settings stored in CouchDB so they can be shared with other
+ * clients (the web client and other devices). All values live in a single document:
  *
- *   db:  `app_settings`
- *   id:  `food-log`
- *   { "target_calories": <int>, "updated_at": <iso-8601> }
+ *   db:  `app-settings`
+ *   id:  `targets`
+ *   { "target_calories": <int>,
+ *     "target_protein_g": <number>,   // optional — absent means "not set"
+ *     "target_fat_g": <number>,       // optional
+ *     "target_carbs_g": <number>,     // optional
+ *     "updated_at": <iso-8601> }
  *
- * Other apps read the target via `GET app_settings/food-log` -> `target_calories`.
- *
- * Exposes a [StateFlow] so the UI recomputes instantly when the value changes.
- * Falls back to [DEFAULT_TARGET_CALORIES] until the doc loads / if it is absent.
+ * Exposes a [StateFlow] so the UI recomputes instantly when a value changes.
+ * Falls back to [DEFAULT_TARGET_CALORIES] (and no macro targets) until the
+ * doc loads / if it is absent.
  */
 class SettingsRepository(
     private val couch: Couch,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    private val _targetCalories = MutableStateFlow(DEFAULT_TARGET_CALORIES)
-    val targetCaloriesFlow: StateFlow<Int> = _targetCalories.asStateFlow()
+    private val _targets = MutableStateFlow(Targets(DEFAULT_TARGET_CALORIES))
+    val targetsFlow: StateFlow<Targets> = _targets.asStateFlow()
 
     /** Cached `_rev` of the settings doc; null until loaded / after first create. */
     private var rev: String? = null
@@ -43,7 +46,7 @@ class SettingsRepository(
                 val doc = couch.get(DB, DOC_ID)
                 if (doc != null) {
                     rev = doc.optString("_rev").takeIf { it.isNotBlank() }
-                    _targetCalories.value = doc.optInt("target_calories", DEFAULT_TARGET_CALORIES)
+                    _targets.value = doc.toTargets()
                 } else {
                     rev = null
                 }
@@ -52,32 +55,58 @@ class SettingsRepository(
     }
 
     /**
-     * Persist [value] as `target_calories`. Creates the doc on first write; on a
-     * 409 rev race, re-GETs and retries once before giving up.
+     * Persist [targets]. Creates the doc on first write; a macro target of
+     * null removes that key from the doc (not set). Unknown fields already on
+     * the doc are preserved. On a 409 rev race, re-GETs and retries once
+     * before giving up.
      */
-    fun setTargetCalories(value: Int) {
+    fun setTargets(targets: Targets) {
         scope.launch {
-            runCatching { write(value) }.onFailure { e ->
+            runCatching { write(targets) }.onFailure { e ->
                 if (e is RevConflict) {
                     couch.get(DB, DOC_ID)?.let { rev = it.optString("_rev").takeIf { it.isNotBlank() } }
-                    runCatching { write(value) }
+                    runCatching { write(targets) }
                 }
             }
         }
     }
 
-    private suspend fun write(value: Int) {
-        val body = JSONObject()
-            .put("target_calories", value)
-            .put("updated_at", Instant.now().toString())
-        rev?.let { body.put("_rev", it) }
+    private suspend fun write(targets: Targets) {
+        val existing = couch.get(DB, DOC_ID)
+        val body = if (existing != null) JSONObject(existing.toString()) else JSONObject()
+        body.put("target_calories", targets.calories)
+        body.putMacro("target_protein_g", targets.proteinG)
+        body.putMacro("target_fat_g", targets.fatG)
+        body.putMacro("target_carbs_g", targets.carbsG)
+        body.put("updated_at", Instant.now().toString())
+        val latestRev = existing?.optString("_rev")?.takeIf { it.isNotBlank() } ?: rev
+        if (latestRev != null) body.put("_rev", latestRev) else body.remove("_rev")
         rev = couch.put(DB, DOC_ID, body)
-        _targetCalories.value = value
+        _targets.value = targets
     }
 
     companion object {
         const val DEFAULT_TARGET_CALORIES = 1600
-        private const val DB = "app_settings"
-        private const val DOC_ID = "food-log"
+        private const val DB = "app-settings"
+        private const val DOC_ID = "targets"
     }
 }
+
+/** Store [value] under [key] as a JSON number, or remove the key when null. */
+private fun JSONObject.putMacro(key: String, value: Double?) {
+    if (value == null) {
+        remove(key)
+    } else if (value == value.toInt().toDouble()) {
+        put(key, value.toInt())
+    } else {
+        put(key, value)
+    }
+}
+
+/** Parse the settings doc into [Targets]; absent macro keys mean "not set". */
+fun JSONObject.toTargets(): Targets = Targets(
+    calories = optInt("target_calories", SettingsRepository.DEFAULT_TARGET_CALORIES),
+    proteinG = if (has("target_protein_g")) optDouble("target_protein_g") else null,
+    fatG = if (has("target_fat_g")) optDouble("target_fat_g") else null,
+    carbsG = if (has("target_carbs_g")) optDouble("target_carbs_g") else null,
+)

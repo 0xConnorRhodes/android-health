@@ -7,6 +7,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.connor.health.data.Couch
 import com.connor.health.data.FoodLogRepository
 import com.connor.health.data.LibraryRepository
+import com.connor.health.data.MetricsRepository
 import com.connor.health.data.SettingsRepository
 import com.connor.health.data.Telemetry
 
@@ -14,6 +15,7 @@ class HealthApp : Application() {
     val couch: Couch by lazy { Couch() }
     val foodLog: FoodLogRepository by lazy { FoodLogRepository(couch) }
     val library: LibraryRepository by lazy { LibraryRepository(couch) }
+    val metrics: MetricsRepository by lazy { MetricsRepository(couch) }
     val settings: SettingsRepository by lazy { SettingsRepository(couch) }
 
     override fun onCreate() {

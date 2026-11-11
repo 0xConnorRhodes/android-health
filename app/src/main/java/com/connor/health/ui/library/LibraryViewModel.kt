@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.connor.health.HealthApp
 import com.connor.health.data.LibraryFood
-import com.connor.health.data.LibraryRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,8 +15,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * `editing` is non-null while an editor is open. A blank [LibraryFood] (blank
- * id) means "create new".
+ * The library is read-only (its source of truth is the org files in the
+ * notes, synced into `food-catalog`). This screen browses/searches
+ * the catalog and logs a tapped food to `daily-log`, exactly like the
+ * Log tab does. There is no create/edit/delete here.
  */
 data class LibraryUiState(
     val loading: Boolean = true,
@@ -25,12 +26,14 @@ data class LibraryUiState(
     val query: String = "",
     val foods: List<LibraryFood> = emptyList(),
     val selectedTags: Set<String> = emptySet(),
-    val editing: LibraryFood? = null,
-    val saving: Boolean = false,
+    val pending: LibraryFood? = null,
+    val amount: String = "1",
+    val unit: String = "",
 )
 
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo: LibraryRepository = HealthApp.get(app).library
+    private val repo = HealthApp.get(app).library
+    private val foodLog = HealthApp.get(app).foodLog
 
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
@@ -60,52 +63,40 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(selectedTags = next)
     }
 
-    fun beginNew() {
-        _state.update {
-            it.copy(editing = LibraryFood(
-                id = "", rev = "", name = "", type = "food",
-                serving = "", description = "", aliases = emptyList(),
-                nutrition = emptyMap(), nutritionSource = "", restaurant = "",
-                ingredients = emptyList(), maxDosage = "", tags = emptyList(), notes = "",
-            ))
-        }
+    /** Open the amount dialog for [food] (tap-to-log). */
+    fun openAmount(food: LibraryFood) {
+        _state.update { it.copy(pending = food, amount = "1", unit = defaultUnit(food)) }
     }
 
-    fun beginEdit(food: LibraryFood) = _state.update { it.copy(editing = food) }
+    fun setAmount(a: String) = _state.update { it.copy(amount = a) }
+    fun setUnit(u: String) = _state.update { it.copy(unit = u) }
+    fun dismiss() = _state.update { it.copy(pending = null) }
 
-    fun cancelEdit() = _state.update { it.copy(editing = null) }
-
-    fun save(food: LibraryFood) {
-        if (food.name.isBlank()) {
-            _messages.trySend("Name is required")
+    /** Log the pending food at the entered amount to `daily-log`. */
+    fun log() {
+        val food = _state.value.pending ?: return
+        val amount = _state.value.amount.trim().toDoubleOrNull()
+        if (amount == null || amount <= 0) {
+            _messages.trySend("Enter a valid amount")
             return
         }
-        _state.update { it.copy(saving = true) }
+        val unit = _state.value.unit.trim()
+        _state.update { it.copy(pending = null) }
         viewModelScope.launch {
             try {
-                repo.save(food)
-                _state.update { it.copy(saving = false, editing = null) }
-                _messages.trySend("Saved ${food.name}")
-                load()
+                foodLog.log(food, amount, unit)
+                _messages.trySend("Logged ${food.name}")
             } catch (e: Exception) {
-                _state.update { it.copy(saving = false) }
-                _messages.trySend("Save failed: ${e.message}")
+                _messages.trySend("Failed: ${e.message}")
             }
         }
     }
 
-    fun delete(food: LibraryFood) {
-        _state.update { it.copy(saving = true) }
-        viewModelScope.launch {
-            try {
-                repo.delete(food)
-                _state.update { it.copy(saving = false, editing = null) }
-                _messages.trySend("Deleted ${food.name}")
-                load()
-            } catch (e: Exception) {
-                _state.update { it.copy(saving = false) }
-                _messages.trySend("Delete failed: ${e.message}")
-            }
-        }
+    /** Pull a sensible default unit out of the serving text ("1 cup (~140g)" -> "cup"). */
+    private fun defaultUnit(food: LibraryFood): String {
+        val s = food.serving
+        if (s.isBlank()) return "serving"
+        val m = Regex("""[0-9.]+\s*([A-Za-z]+)""").find(s)
+        return m?.groupValues?.getOrNull(1)?.lowercase()?.takeIf { it.length <= 12 } ?: "serving"
     }
 }

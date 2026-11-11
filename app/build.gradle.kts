@@ -35,8 +35,9 @@ android {
         vectorDrawables { useSupportLibrary = true }
 
         // CouchDB (couch.example.com) — same credentials as movie_player/notes.
-        // Used for both the food library (lists-food_library) and the daily
-        // consumption log (lists-food_log).
+        // Used for the food library (food-catalog), the daily
+        // consumption log (daily-log), health metrics (metrics-db),
+        // and app settings (app-settings).
         buildConfigField(
             "String",
             "COUCH_URL",

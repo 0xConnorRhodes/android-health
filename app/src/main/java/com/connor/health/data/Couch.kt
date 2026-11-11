@@ -14,8 +14,9 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Minimal CouchDB REST client for `couch.example.com`. Used by both the food
- * library ([LibraryRepository]) and the daily log ([FoodLogRepository]).
+ * Minimal CouchDB REST client for `couch.example.com`. Used by the food
+ * library ([LibraryRepository]), the daily log ([FoodLogRepository]), the
+ * health metrics ([MetricsRepository]), and settings ([SettingsRepository]).
  *
  * Auth is HTTP Basic. All network calls are suspend and run on Dispatchers.IO.
  * Mirrors the plain CouchDB REST API the sibling clients use.

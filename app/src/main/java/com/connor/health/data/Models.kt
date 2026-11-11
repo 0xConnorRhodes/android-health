@@ -1,6 +1,6 @@
 package com.connor.health.data
 
-/** A food-library catalog entry (lists-food_library doc). */
+/** A food-library catalog entry (food-catalog doc). */
 data class LibraryFood(
     val id: String,
     val rev: String,
@@ -63,7 +63,7 @@ data class LibraryFood(
     }
 }
 
-/** One consumed/taken item in the daily log (lists-food_log doc). */
+/** One consumed/taken item in the daily log (daily-log doc). */
 data class LogEntry(
     val id: String,
     val rev: String,
@@ -83,12 +83,32 @@ data class LogEntry(
     val sugarG get() = nutrition["sugar_g"] ?: 0.0
 }
 
+/**
+ * Daily nutrition targets (app-settings doc `targets`). Macro targets
+ * are null when not set — the key is absent from the doc.
+ */
+data class Targets(
+    val calories: Int,
+    val proteinG: Double? = null,
+    val fatG: Double? = null,
+    val carbsG: Double? = null,
+) {
+    /** Target grams for a nutrient key, or null when that macro has no target. */
+    fun forNutrient(key: String): Double? = when (key) {
+        "protein_g" -> proteinG
+        "fat_g" -> fatG
+        "carbs_g" -> carbsG
+        else -> null
+    }
+}
+
 /** Rolled-up daily totals for a day's [LogEntry] list. */
 data class DaySummary(
-    val targetCalories: Int,
+    val targets: Targets,
     val foods: List<LogEntry>,
     val medicines: List<LogEntry>,
 ) {
+    val targetCalories: Int get() = targets.calories
     val totalCalories: Double get() = foods.sumOf { it.calories }
     val remaining: Double get() = targetCalories - totalCalories
     val protein: Double get() = foods.sumOf { it.proteinG }
@@ -98,18 +118,72 @@ data class DaySummary(
     val sugar: Double get() = foods.sumOf { it.sugarG }
 }
 
-// -- attachments -----------------------------------------------------------
+// -- health metrics --------------------------------------------------------
 
-/** An attachment the user picked but hasn't sent yet. */
-data class StagedAttachment(
-    val uri: String,
-    val name: String,
-    val mimeType: String,
-    val isImage: Boolean,
-)
+/**
+ * One reading in `metrics-db`. Values are atomic: a single-quantity type
+ * (weight, waist, temperature) carries [amount] + [unit]; blood_pressure
+ * carries [systolic]/[diastolic] instead (mmHg implied by the key names).
+ */
+data class MetricReading(
+    val id: String,
+    val rev: String,
+    val type: String,            // weight | waist | temperature | blood_pressure | …
+    val timestamp: String,       // ISO-8601 UTC with Z
+    val amount: Double? = null,
+    val unit: String? = null,
+    val systolic: Int? = null,
+    val diastolic: Int? = null,
+    val note: String = "",
+) {
+    /** Short value label, e.g. "165 lb", "120/80 mmHg", "34 in", "98.6 °F". */
+    fun displayValue(): String = when (type) {
+        "blood_pressure" -> "${systolic ?: "?"}${diastolic?.let { "/$it" } ?: ""} mmHg"
+        else -> {
+            val amt = amount?.let { formatMetricNum(it) } ?: "?"
+            val suffix = when (unit) {
+                "pounds" -> " lb"
+                "inches" -> " in"
+                "fahrenheit" -> " °F"
+                null, "" -> ""
+                else -> " $unit"
+            }
+            amt + suffix
+        }
+    }
 
-/** Raw bytes + metadata ready to upload via POST /agents/{a}/attach. */
-data class UploadPart(val name: String, val mimeType: String, val bytes: ByteArray)
+    companion object {
+        /** Types the add/edit form offers even before any reading exists. */
+        val KNOWN_TYPES = listOf("weight", "waist", "temperature", "blood_pressure")
 
-/** A server-side attachment returned by /attach. */
-data class AttachmentRef(val id: String, val kind: String, val filename: String)
+        /** The one fixed unit a single-quantity type is stored in. */
+        fun fixedUnit(type: String): String? = when (type) {
+            "weight" -> "pounds"
+            "waist" -> "inches"
+            "temperature" -> "fahrenheit"
+            else -> null
+        }
+
+        /** Human label for a metric type ("blood_pressure" -> "Blood pressure"). */
+        fun label(type: String): String = when (type) {
+            "weight" -> "Weight"
+            "waist" -> "Waist"
+            "temperature" -> "Temperature"
+            "blood_pressure" -> "Blood pressure"
+            else -> type.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+
+        /** Trailing unit text for the amount field of a single-quantity type. */
+        fun unitSuffix(type: String): String = when (fixedUnit(type)) {
+            "pounds" -> "lb"
+            "inches" -> "in"
+            "fahrenheit" -> "°F"
+            else -> ""
+        }
+    }
+}
+
+/** Trim a metric number for display: whole numbers without a decimal point. */
+fun formatMetricNum(d: Double): String =
+    if (d == d.toInt().toDouble()) d.toInt().toString()
+    else "%.1f".format(d).trimEnd('0').trimEnd('.')

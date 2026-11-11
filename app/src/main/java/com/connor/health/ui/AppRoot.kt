@@ -3,6 +3,7 @@ package com.connor.health.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fastfood
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Icon
@@ -19,12 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.connor.health.ui.library.LibraryScreen
 import com.connor.health.ui.logfood.LogFoodScreen
+import com.connor.health.ui.metrics.MetricsScreen
 import com.connor.health.ui.today.TodayScreen
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Today("Today", Icons.Filled.Today),
     Log("Log", Icons.Filled.Fastfood),
     Library("Library", Icons.Filled.Kitchen),
+    Metrics("Metrics", Icons.Filled.Favorite),
 }
 
 @Composable
@@ -48,6 +51,7 @@ fun HealthAppRoot() {
             Tab.Today -> TodayScreen(Modifier.padding(inner))
             Tab.Log -> LogFoodScreen(Modifier.padding(inner))
             Tab.Library -> LibraryScreen(Modifier.padding(inner))
+            Tab.Metrics -> MetricsScreen(Modifier.padding(inner))
         }
     }
 }

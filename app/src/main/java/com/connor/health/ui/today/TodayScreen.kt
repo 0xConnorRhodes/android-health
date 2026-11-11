@@ -183,11 +183,12 @@ fun TodayScreen(modifier: Modifier = Modifier, vm: TodayViewModel = viewModel())
     }
 
     if (showSettings) {
-        TargetCaloriesDialog(
-            current = state.summary?.targetCalories ?: com.connor.health.data.SettingsRepository.DEFAULT_TARGET_CALORIES,
+        TargetsDialog(
+            current = state.summary?.targets
+                ?: com.connor.health.data.Targets(com.connor.health.data.SettingsRepository.DEFAULT_TARGET_CALORIES),
             onDismiss = { showSettings = false },
             onSave = {
-                vm.setTargetCalories(it)
+                vm.setTargets(it)
                 showSettings = false
             },
         )
@@ -212,29 +213,79 @@ fun TodayScreen(modifier: Modifier = Modifier, vm: TodayViewModel = viewModel())
 }
 
 @Composable
-private fun TargetCaloriesDialog(
-    current: Int,
+private fun TargetsDialog(
+    current: com.connor.health.data.Targets,
     onDismiss: () -> Unit,
-    onSave: (Int) -> Unit,
+    onSave: (com.connor.health.data.Targets) -> Unit,
 ) {
-    var text by remember { mutableStateOf(current.toString()) }
+    var calories by remember { mutableStateOf(current.calories.toString()) }
+    var protein by remember { mutableStateOf(current.proteinG?.let { editNum(it) } ?: "") }
+    var fat by remember { mutableStateOf(current.fatG?.let { editNum(it) } ?: "") }
+    var carbs by remember { mutableStateOf(current.carbsG?.let { editNum(it) } ?: "") }
+    val caloriesVal = calories.toIntOrNull()
+    // A macro field is either blank (target not set) or a positive number.
+    fun macroOk(s: String) = s.isBlank() || (s.toDoubleOrNull() ?: 0.0) > 0
+    val valid = caloriesVal != null && caloriesVal > 0 &&
+        macroOk(protein) && macroOk(fat) && macroOk(carbs)
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
-                onClick = { text.toIntOrNull()?.let(onSave) },
-                enabled = text.toIntOrNull() != null && text.toInt() > 0,
+                onClick = {
+                    onSave(
+                        com.connor.health.data.Targets(
+                            calories = caloriesVal!!,
+                            proteinG = protein.trim().toDoubleOrNull(),
+                            fatG = fat.trim().toDoubleOrNull(),
+                            carbsG = carbs.trim().toDoubleOrNull(),
+                        ),
+                    )
+                },
+                enabled = valid,
             ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        title = { Text("Daily calorie target") },
+        title = { Text("Daily targets") },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { s -> text = s.filter { it.isDigit() }.take(5) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = calories,
+                    onValueChange = { s -> calories = s.filter { it.isDigit() }.take(5) },
+                    label = { Text("Calories") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = protein,
+                    onValueChange = { protein = it },
+                    label = { Text("Protein (g, optional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = fat,
+                    onValueChange = { fat = it },
+                    label = { Text("Fat (g, optional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = carbs,
+                    onValueChange = { carbs = it },
+                    label = { Text("Carbs (g, optional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Leave a macro blank to clear its target.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                )
+            }
         },
     )
 }
@@ -318,22 +369,40 @@ private fun Stat(modifier: Modifier, number: String, label: String, bg: androidx
 
 @Composable
 private fun MacrosRow(summary: DaySummary) {
+    // (label, nutrient key, grams eaten, color) — protein/fat/carbs also show
+    // progress against their target when one is set.
     val items = listOf(
-        Pair("protein" to summary.protein, com.connor.health.ui.theme.Protein),
-        Pair("fat" to summary.fat, com.connor.health.ui.theme.Fat),
-        Pair("carbs" to summary.carbs, com.connor.health.ui.theme.Carbs),
-        Pair("fiber" to summary.fiber, com.connor.health.ui.theme.Fiber),
-        Pair("sugar" to summary.sugar, com.connor.health.ui.theme.Sugar),
+        MacroItem("protein", "protein_g", summary.protein, com.connor.health.ui.theme.Protein),
+        MacroItem("fat", "fat_g", summary.fat, com.connor.health.ui.theme.Fat),
+        MacroItem("carbs", "carbs_g", summary.carbs, com.connor.health.ui.theme.Carbs),
+        MacroItem("fiber", "fiber_g", summary.fiber, com.connor.health.ui.theme.Fiber),
+        MacroItem("sugar", "sugar_g", summary.sugar, com.connor.health.ui.theme.Sugar),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        for ((pair, color) in items) {
-            MacroChip(Modifier.weight(1f), pair.first, pair.second.toInt(), color)
+        for (item in items) {
+            MacroChip(
+                Modifier.weight(1f), item.label, item.grams,
+                summary.targets.forNutrient(item.key), item.color,
+            )
         }
     }
 }
 
+private data class MacroItem(
+    val label: String,
+    val key: String,
+    val grams: Double,
+    val color: androidx.compose.ui.graphics.Color,
+)
+
 @Composable
-private fun MacroChip(modifier: Modifier, label: String, grams: Int, color: androidx.compose.ui.graphics.Color) {
+private fun MacroChip(
+    modifier: Modifier,
+    label: String,
+    grams: Double,
+    target: Double?,
+    color: androidx.compose.ui.graphics.Color,
+) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
@@ -345,7 +414,22 @@ private fun MacroChip(modifier: Modifier, label: String, grams: Int, color: andr
                 Modifier.fillMaxWidth().padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("${grams}g", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("${grams.toInt()}g", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (target != null && target > 0) {
+                    Text(
+                        "of ${target.toInt()}g", fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    )
+                    val frac = (grams / target).toFloat().coerceIn(0f, 1f)
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)
+                            .height(3.dp).background(color.copy(alpha = 0.25f)),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(frac).height(3.dp).background(color),
+                        )
+                    }
+                }
                 Text(
                     label, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                     letterSpacing = 0.6.sp,
@@ -635,13 +719,13 @@ private fun formatNum(d: Double): String =
 private fun formatTime(iso: String): String {
     return runCatching {
         val instant = java.time.Instant.parse(iso)
-        java.time.ZonedDateTime.ofInstant(instant, ZoneMinus5)
+        java.time.ZonedDateTime.ofInstant(instant, ChicagoZone)
             .format(DateTimeFormatter.ofPattern("h:mm a"))
     }.getOrDefault(iso)
 }
 
 private fun displayDate(date: LocalDate): String {
-    val today = LocalDate.now(ZoneMinus5)
+    val today = LocalDate.now(ChicagoZone)
     val base = date.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
     return when (date) {
         today -> "$base (Today)"

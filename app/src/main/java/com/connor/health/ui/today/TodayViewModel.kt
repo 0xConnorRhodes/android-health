@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.connor.health.HealthApp
 import com.connor.health.data.DaySummary
 import com.connor.health.data.LogEntry
+import com.connor.health.data.Targets
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,9 +16,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 
 data class TodayUiState(
-    val date: LocalDate = LocalDate.now(ZoneMinus5),
+    val date: LocalDate = LocalDate.now(ChicagoZone),
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val summary: DaySummary? = null,
@@ -25,8 +27,8 @@ data class TodayUiState(
     val saving: Boolean = false,
 )
 
-/** Zone the daily log is interpreted in (fixed UTC-5, matching the web app). */
-val ZoneMinus5 = java.time.ZoneOffset.ofHours(-5)
+/** Zone the daily log is interpreted in (America/Chicago, matching the web app). */
+val ChicagoZone: ZoneId = ZoneId.of("America/Chicago")
 
 class TodayViewModel(app: Application) : AndroidViewModel(app) {
     private val foodLog = HealthApp.get(app).foodLog
@@ -51,18 +53,18 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
     private var loadSeq = 0L
 
     init {
-        // Recompute the summary whenever the persisted calorie target changes.
-        viewModelScope.launch { settings.targetCaloriesFlow.collect { rebuildSummary() } }
+        // Recompute the summary whenever the persisted targets change.
+        viewModelScope.launch { settings.targetsFlow.collect { rebuildSummary() } }
         // Auto-refresh when the log changes — a local log/delete (Log page) or
-        // the agent logging food (signalled after a chat reply completes).
+        // an external write (e.g. an external client logging food).
         viewModelScope.launch { foodLog.changes.collect { load() } }
         load(initial = true)
     }
 
     private fun rebuildSummary() {
         if (!hasLoaded) return
-        val target = settings.targetCaloriesFlow.value
-        _state.update { it.copy(summary = foodLog.summaryOf(target, cachedFoods, cachedMeds)) }
+        val targets = settings.targetsFlow.value
+        _state.update { it.copy(summary = foodLog.summaryOf(targets, cachedFoods, cachedMeds)) }
     }
 
     fun load(initial: Boolean = false) {
@@ -95,7 +97,7 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Write a local override of a log entry back to `lists-food_log`. Does not
+     * Write a local override of a log entry back to `daily-log`. Does not
      * touch the food library. [onSuccess] runs on the main thread after Couch
      * accepts the PUT (used to close the editor).
      */
@@ -124,8 +126,8 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Persist a new daily calorie target; the settings flow re-renders the UI. */
-    fun setTargetCalories(value: Int) {
-        settings.setTargetCalories(value)
+    /** Persist new daily targets; the settings flow re-renders the UI. */
+    fun setTargets(targets: Targets) {
+        settings.setTargets(targets)
     }
 }

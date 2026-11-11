@@ -5,45 +5,46 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.Instant
 
 /**
- * Reads/writes the daily consumption log in `lists-food_log`.
+ * Reads/writes the daily consumption log in `daily-log`.
  *
- * Day slicing mirrors the food_log web app exactly: a fixed UTC-5 local day is
- * converted to UTC boundaries and the `timestamp` field (an ISO-8601 UTC string)
- * is compared lexicographically with `$gte`/`$lt`.
+ * Day slicing mirrors the web client exactly: an America/Chicago local
+ * day is converted to UTC boundaries and the `timestamp` field (an ISO-8601
+ * UTC string) is compared lexicographically with `$gte`/`$lt`.
  */
 class FoodLogRepository(
     private val couch: Couch,
-    /** Fixed UTC offset the web app used; foods are interpreted in this zone. */
-    private val zone: ZoneOffset = ZoneOffset.ofHours(-5),
+    /** Zone the daily log is interpreted in. */
+    private val zone: ZoneId = ZoneId.of("America/Chicago"),
 ) {
     private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
 
     /**
      * Emits whenever the daily log is mutated — either a local write/delete via
-     * this repo, or an external one signalled through [notifyChanged] (e.g. the
-     * assistant logging food after a chat reply). Screens showing log data
+     * this repo, or an external one signalled through [notifyChanged] (e.g.
+     * an external client logging food). Screens showing log data
      * collect this to refresh without a manual pull.
      */
     val changes: SharedFlow<Unit> = _changes.asSharedFlow()
 
     /**
-     * Notify collectors that the log may have changed externally (the agent
-     * wrote to CouchDB). Idempotent; safe to call speculatively.
+     * Notify collectors that the log may have changed externally (another
+     * client wrote to CouchDB). Idempotent; safe to call speculatively.
      */
     fun notifyChanged() {
         _changes.tryEmit(Unit)
     }
-    /** Roll up a day's entries into a [DaySummary], using [targetCalories]. */
+    /** Roll up a day's entries into a [DaySummary], using [targets]. */
     fun summaryOf(
-        targetCalories: Int,
+        targets: Targets,
         foods: List<LogEntry>,
         medicines: List<LogEntry>,
-    ): DaySummary = DaySummary(targetCalories, foods, medicines)
+    ): DaySummary = DaySummary(targets, foods, medicines)
 
     /** All log entries whose timestamp falls on [date] (local day). */
     suspend fun getDay(date: LocalDate): List<LogEntry> {
@@ -51,8 +52,8 @@ class FoodLogRepository(
         val end = date.plusDays(1).atStartOfDay(zone).toInstant()
         // Stored timestamps are ISO-8601 *UTC* with a trailing Z, so the
         // lexicographic $gte/$lt boundaries must be UTC strings too. Formatting
-        // in `zone` (UTC-5) silently shifts the window 5h early and hides
-        // entries logged in the evening (UTC 00:00–05:00) from "today".
+        // the instants in `zone` instead of UTC silently shifts the window by
+        // the zone offset and hides entries logged in the evening from "today".
         val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC)
         val lo = fmt.format(start)
         val hi = fmt.format(end)
@@ -60,7 +61,7 @@ class FoodLogRepository(
             "timestamp",
             JSONObject().put("\$gte", lo).put("\$lt", hi),
         )
-        val entries = couch.find("lists-food_log", selector)
+        val entries = couch.find(DB, selector)
             .map { it.toLogEntry() }
             .sortedBy { it.timestamp }
         Telemetry.event(
@@ -91,14 +92,14 @@ class FoodLogRepository(
             put("timestamp", isoNow(when_))
             put("nutrition", JSONObject(scaled))
         }
-        val (id, rev) = couch.insert("lists-food_log", doc)
+        val (id, rev) = couch.insert(DB, doc)
         _changes.tryEmit(Unit)
         return LogEntry(id, rev, food.name, food.type, amount, unit, isoNow(when_), scaled)
     }
 
     /**
-     * Overwrite [entry] in `lists-food_log` only. Never touches
-     * `lists-food_library` — a manual override is per-log, not a catalog edit.
+     * Overwrite [entry] in `daily-log` only. Never touches
+     * `food-catalog` — a manual override is per-log, not a catalog edit.
      * Unknown fields on the existing doc (and extra nutrient keys the editor
      * doesn't show) are preserved. Retries once or twice on a 409 rev race.
      */
@@ -115,7 +116,7 @@ class FoodLogRepository(
     }
 
     private suspend fun updateOnce(entry: LogEntry): LogEntry {
-        val existing = couch.get("lists-food_log", entry.id)
+        val existing = couch.get(DB, entry.id)
             ?: error("log entry ${entry.id} is gone")
         val doc = JSONObject(existing.toString()).apply {
             put("name", entry.name)
@@ -127,7 +128,7 @@ class FoodLogRepository(
             put("_id", entry.id)
             put("_rev", optString("_rev").ifBlank { entry.rev })
         }
-        val rev = couch.put("lists-food_log", entry.id, doc)
+        val rev = couch.put(DB, entry.id, doc)
         _changes.tryEmit(Unit)
         Telemetry.event(
             "update_food",
@@ -137,13 +138,15 @@ class FoodLogRepository(
     }
 
     suspend fun delete(entry: LogEntry): Boolean {
-        val ok = couch.delete("lists-food_log", entry.id, entry.rev)
+        val ok = couch.delete(DB, entry.id, entry.rev)
         Telemetry.event("delete_food", mapOf("id" to entry.id, "name" to entry.name, "ok" to ok))
         if (ok) _changes.tryEmit(Unit)
         return ok
     }
 
     companion object {
+        const val DB = "daily-log"
+
         /** ISO-8601 UTC with milliseconds and a trailing Z, e.g. 2026-05-23T13:18:47.354Z. */
         fun isoNow(instant: Instant = Instant.now()): String =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
@@ -169,7 +172,7 @@ class FoodLogRepository(
     }
 }
 
-/** Parse a lists-food_log doc into a [LogEntry]. */
+/** Parse a daily-log doc into a [LogEntry]. */
 fun JSONObject.toLogEntry(): LogEntry = LogEntry(
     id = optString("_id"),
     rev = optString("_rev"),

@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Best-effort telemetry + crash reporting into `app-telemetry`.
  *
  * [event] only enqueues on the caller; JSON + CouchDB `_bulk_docs` run on a
- * dedicated thread so food-log / chat UI never share IO with a POST.
+ * dedicated thread so the UI never shares IO with a POST.
  */
 object Telemetry {
     private const val TAG = "Telemetry"
