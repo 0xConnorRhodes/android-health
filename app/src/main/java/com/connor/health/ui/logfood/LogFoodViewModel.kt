@@ -38,10 +38,18 @@ class LogFoodViewModel(app: Application) : AndroidViewModel(app) {
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()
 
-    init { load() }
+    init {
+        load()
+        // Fresh library data on every launch (cold + warm relaunch). loading
+        // stays false when content is already shown, so the refresh swaps
+        // the list in place instead of flashing a spinner.
+        viewModelScope.launch {
+            HealthApp.get(app).foregrounded.collect { load() }
+        }
+    }
 
     fun load() {
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = it.foods.isEmpty(), error = null) }
         viewModelScope.launch {
             try {
                 val all = library.getAll()

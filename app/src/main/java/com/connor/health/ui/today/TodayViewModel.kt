@@ -58,6 +58,11 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
         // Auto-refresh when the log changes — a local log/delete (Log page) or
         // an external write (e.g. an external client logging food).
         viewModelScope.launch { foodLog.changes.collect { load() } }
+        // Fresh data on every launch: [load] keeps the current summary while
+        // refetching, so a warm relaunch just swaps in what changed.
+        viewModelScope.launch {
+            HealthApp.get(app).foregrounded.collect { load() }
+        }
         load(initial = true)
     }
 

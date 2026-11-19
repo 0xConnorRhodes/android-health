@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import com.connor.health.data.Couch
 import com.connor.health.data.FoodLogRepository
 import com.connor.health.data.LibraryRepository
@@ -18,6 +21,15 @@ class HealthApp : Application() {
     val metrics: MetricsRepository by lazy { MetricsRepository(couch) }
     val settings: SettingsRepository by lazy { SettingsRepository(couch) }
 
+    /** Emits once every time the process comes to the foreground — cold
+     *  start and every warm relaunch from the launcher/recents. Screens
+     *  collect this to refetch on launch, so data written externally while
+     *  the app was backgrounded (e.g. an external client logging food)
+     *  shows up without the user pulling to refresh. Cold start needs no
+     *  signal (ViewModels load in init before the first emission). */
+    private val _foregrounded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val foregrounded: SharedFlow<Unit> = _foregrounded.asSharedFlow()
+
     override fun onCreate() {
         super.onCreate()
         // Telemetry + crash capture first, so even an early crash is logged.
@@ -28,6 +40,7 @@ class HealthApp : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 Telemetry.event("app_foreground")
+                _foregrounded.tryEmit(Unit)
             }
 
             override fun onStop(owner: LifecycleOwner) {

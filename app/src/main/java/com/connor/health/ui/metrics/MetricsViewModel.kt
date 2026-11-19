@@ -63,10 +63,18 @@ class MetricsViewModel(app: Application) : AndroidViewModel(app) {
     /** All readings as last loaded, newest first; landing/history derive from it. */
     private var all: List<MetricReading> = emptyList()
 
-    init { load() }
+    init {
+        load()
+        // Fresh readings on every launch (cold + warm relaunch); loading
+        // stays false when content is already shown, so the refresh swaps
+        // the list in place instead of flashing a spinner.
+        viewModelScope.launch {
+            HealthApp.get(app).foregrounded.collect { load() }
+        }
+    }
 
     fun load() {
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = it.latest.isEmpty(), error = null) }
         viewModelScope.launch {
             try {
                 all = repo.getAll()
