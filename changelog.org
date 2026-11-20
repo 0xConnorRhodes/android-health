@@ -1,0 +1,20 @@
+#+title: health changelog
+
+* 2026-11-20 Food log day view lists newest entries first
+<2026-11-20 Fri>
+
+The Today screen's food and medicine lists now render most recent first:
+the newest entry sits at the top of each section and the least recent at
+the bottom, ordered by entry timestamp. Before, entries showed oldest
+first, so a food logged minutes ago appeared at the bottom of a long day.
+
+Display ordering only — the stored documents, the day query, the day
+totals, and the logging flow are untouched. FoodLogRepository.getDay still
+sorts ascending for the data layer; the reversal happens in the UI
+(TodayScreen.DayContent) via a remember keyed on the day summary.
+
+Verified with a new e2e scenario (06-day-ordering) that inserts three
+probe entries at 08:15 / 12:30 / 17:45 America/Chicago on a day three
+days out and asserts the dump order newest→oldest in both fold postures,
+with status-bar legibility pixel checks per posture. All six scenarios
+green on the phone and fold AVDs.

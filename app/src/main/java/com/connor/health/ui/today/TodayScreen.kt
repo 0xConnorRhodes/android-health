@@ -299,6 +299,15 @@ private fun DayContent(
     onDelete: (LogEntry) -> Unit,
 ) {
     val selectionMode = selection.isNotEmpty()
+    // Newest first: most recent entry at the top of each section, least
+    // recent at the bottom. Display order only — the stored docs, the day
+    // query (FoodLogRepository.getDay still sorts ascending for the data
+    // layer), and the totals are untouched. Derived here from the passed
+    // summary (already the Compose-collected state) via remember, never a
+    // StateFlow.value read, so recomposition tracks it (see
+    // $home_repo/apps/android/learnings/compose-lazycolumn-not-updating-when-filtering).
+    val foods = remember(summary) { summary.foods.sortedByDescending { it.timestamp } }
+    val medicines = remember(summary) { summary.medicines.sortedByDescending { it.timestamp } }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
@@ -306,17 +315,17 @@ private fun DayContent(
     ) {
         item { CaloriesRow(summary) }
         item { MacrosRow(summary) }
-        if (summary.medicines.isNotEmpty()) {
+        if (medicines.isNotEmpty()) {
             item { SectionHeader("Medicine") }
-            items(summary.medicines, key = { it.id }) {
+            items(medicines, key = { it.id }) {
                 EntryCard(it, it.id in selection, selectionMode, onOpen, onToggle, onDelete)
             }
         }
         item { SectionHeader("Food") }
-        if (summary.foods.isEmpty()) {
+        if (foods.isEmpty()) {
             item { Text("No food logged", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)) }
         } else {
-            items(summary.foods, key = { it.id }) {
+            items(foods, key = { it.id }) {
                 EntryCard(it, it.id in selection, selectionMode, onOpen, onToggle, onDelete)
             }
         }
