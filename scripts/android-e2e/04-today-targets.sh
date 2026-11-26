@@ -22,6 +22,9 @@ e2e_assert_text "Calories"
 e2e_assert_text "Protein (g, optional)"
 e2e_assert_text "Fat (g, optional)"
 e2e_assert_text "Carbs (g, optional)"
+# Overlay reachability (lib.sh): the dialog's primary action sits outside
+# its field list and must be fully on screen with no scrolling.
+e2e_assert_fully_visible "Save"
 
 # The calories field carries the configured target: an EditText whose text
 # is the configured value.
