@@ -1,6 +1,6 @@
 #+title: health changelog
 
-* 2026-11-20 Food log day view lists newest entries first
+* 2026-11-20 Food log day view lists newest entries first (v6)
 <2026-11-20 Fri>
 
 The Today screen's food and medicine lists now render most recent first:
