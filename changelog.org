@@ -1,6 +1,6 @@
 #+title: health changelog
 
-* 2026-12-15 Split out into this repo: on-device connection settings, local-only diagnostics (v21)
+* 2026-12-15 Split out into this repo: on-device connection settings, local-only diagnostics (v22)
 <2026-12-15 Tue>
 
 Health leaves the monorepo and stands alone here. The split carries one
