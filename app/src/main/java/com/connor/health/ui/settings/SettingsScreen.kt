@@ -133,7 +133,7 @@ fun SettingsScreen(app: HealthApp, modifier: Modifier = Modifier, standalone: Bo
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-            val configured = store.couchConfigured()
+            val configured by store.configured.collectAsState()
             Text(
                 if (configured) "Configured, connected" else "Not configured",
                 style = MaterialTheme.typography.bodySmall,

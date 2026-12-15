@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,8 +39,10 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 fun HealthAppRoot(app: HealthApp) {
     // The whole data surface sits behind the on-device connection: until the
     // CouchDB settings are filled in, Settings is the only screen. Saving a
-    // complete connection flips the app over to the tabs without a restart.
-    val configured = app.settingsStore.couchConfigured()
+    // complete connection flips the app over to the tabs without a restart
+    // (the gate collects the store's configured StateFlow; a plain read here
+    // would never recompose).
+    val configured by app.settingsStore.configured.collectAsState()
     if (!configured) {
         SettingsScreen(app = app, standalone = true)
         return

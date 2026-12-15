@@ -42,29 +42,45 @@ class SettingsStore(context: Context, cipher: SecretCipher = KeystoreCipher()) {
 
     /** True when the CouchDB connection has everything it needs. Screens gate
      *  on this, so filling the fields in turns the app on without a process
-     *  restart. */
-    fun couchConfigured(): Boolean =
+     *  restart. [configured] is a StateFlow recomputed on every setter, so a
+     *  screen collecting it flips over the moment the last field is saved
+     *  (HealthAppRoot gates on it; a plain function read never recomposes). */
+    private fun computeConfigured(): Boolean =
         _couchUrl.value.isNotBlank() && _couchUser.value.isNotBlank() &&
             _couchPassword.value.isNotBlank() && _dbPrefix.value.isNotBlank()
+
+    private val _configured = MutableStateFlow(computeConfigured())
+
+    private fun recompute() {
+        _configured.value = computeConfigured()
+    }
+
+    val configured: StateFlow<Boolean> = _configured
+
+    fun couchConfigured(): Boolean = _configured.value
 
     fun setCouchUrl(url: String) {
         _couchUrl.value = url.trim().trimEnd('/')
         prefs.edit { putString(KEY_COUCH_URL, _couchUrl.value) }
+        recompute()
     }
 
     fun setCouchUser(user: String) {
         _couchUser.value = user.trim()
         prefs.edit { putString(KEY_COUCH_USER, _couchUser.value) }
+        recompute()
     }
 
     fun setCouchPassword(password: String) {
         _couchPassword.value = password
         prefs.edit { putString(KEY_COUCH_PASSWORD, cipher.encrypt(password)) }
+        recompute()
     }
 
     fun setDbPrefix(prefix: String) {
         _dbPrefix.value = prefix.trim()
         prefs.edit { putString(KEY_DB_PREFIX, _dbPrefix.value) }
+        recompute()
     }
 
     fun setDiagnosticsEnabled(enabled: Boolean) {
