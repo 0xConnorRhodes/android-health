@@ -1,5 +1,14 @@
 #+title: health changelog
 
+* 2026-12-15 Build shell: platform-tools pin updated to 37.0.1
+<2026-12-15 Tue>
+
+The repo shell.nix pinned platform-tools 36.0.0, which the pinned
+nixpkgs no longer offers (37.0.1 is the only version it carries
+now), so nix-shell failed while evaluating, before any build
+started. The pin now reads 37.0.1, matching the other split app
+repos. Build tooling only; the app itself is unchanged.
+
 * 2026-12-15 Split out into this repo: on-device connection settings, local-only diagnostics (v22)
 <2026-12-15 Tue>
 

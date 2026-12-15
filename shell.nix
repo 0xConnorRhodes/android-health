@@ -18,7 +18,7 @@ let
     };
   };
   androidComposition = pkgs.androidenv.composeAndroidPackages {
-    platformToolsVersion = "36.0.0";
+    platformToolsVersion = "37.0.1";
     buildToolsVersions = [ "35.0.0" ];
     platformVersions = [ "35" ];
     includeEmulator = false;
