@@ -2,14 +2,28 @@
 build/
 app/build/
 .gradle/
+.kotlin/
 captures/
 
-# Local config
+# Version (bumped per release by the release tooling; gitignored so release
+# bumps don't dirty the tree)
+version.properties
+
+# Machine-local config (never committed)
 local.properties
 
-# Version (bumped per release by the release tooling; gitignored so
-# release bumps don't dirty the tree)
-version.properties
+# Secrets and signing material (audited by the push gate)
+signing/
+*.jks
+*.keystore
+*.apk
+
+# Learnings about this app live in the estate home repo, never here.
+/learnings/
+
+# Local env files (audited by the push gate)
+.env
+.env.*
 
 # IDE
 .idea/
@@ -20,7 +34,3 @@ version.properties
 # OS
 .DS_Store
 Thumbs.db
-
-# Keystore (don't ship signing keys)
-*.jks
-*.keystore

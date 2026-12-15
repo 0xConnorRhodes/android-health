@@ -1,5 +1,30 @@
 #+title: health changelog
 
+* 2026-12-15 Split out into this repo: on-device connection settings, local-only diagnostics (v7)
+<2026-12-15 Tue>
+
+Health leaves the monorepo and stands alone here. The split carries one
+app change, following the series' standing pattern: nothing about a
+server is baked into the build any more. The CouchDB connection (base
+URL, database prefix, username, password) is user-entered in a new
+Settings screen and stored on device, the password Keystore-encrypted;
+the data tabs stay hidden until every field is set. Previously the
+credentials were BuildConfig fields baked in at build time.
+
+Telemetry had a network client: events and crash records were posted to
+a CouchDB database. It is now a device-local events file behind an
+off-by-default Settings toggle, with no network client at all.
+
+The e2e scenarios ran against the real production database; they now
+run against an in-memory CouchDB double (backend.py) that enforces the
+seeded credentials, and the app is configured on device through a
+debug-only broadcast receiver. Every scenario is fully local.
+
+Build and release: the build needs no secrets file, the repo carries
+its own Gradle wrapper and nix shell (JDK 17, AGP 8.7.3, platform 35,
+build-tools 35.0.0), and pushes are gated by the same client-side check
+suite as the other split repos (scripts/bin/run-checks).
+
 * 2026-11-20 Food log day view lists newest entries first (v6)
 <2026-11-20 Fri>
 
