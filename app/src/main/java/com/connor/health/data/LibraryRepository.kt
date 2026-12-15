@@ -11,7 +11,11 @@ import org.json.JSONObject
  * the notes (`resources/food/`), synced one-way into this database. There are
  * deliberately no write methods — catalog changes happen in the org files.
  */
-class LibraryRepository(private val couch: Couch) {
+class LibraryRepository(private val deps: HealthDeps) {
+    /** Per-call accessors: the connection and the database name follow the
+     *  on-device settings, so a Settings change applies without a restart. */
+    private val couch get() = deps.couch()
+    private val DB get() = deps.db(DB_SUFFIX)
 
     suspend fun getAll(): List<LibraryFood> =
         couch.allDocs(DB).map { it.toLibraryFood() }
@@ -21,7 +25,7 @@ class LibraryRepository(private val couch: Couch) {
         couch.get(DB, id)?.toLibraryFood()
 
     companion object {
-        const val DB = "food-catalog"
+        const val DB_SUFFIX = "food-library"
     }
 }
 

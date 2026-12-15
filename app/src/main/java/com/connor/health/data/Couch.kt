@@ -1,6 +1,5 @@
 package com.connor.health.data
 
-import com.connor.health.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -14,17 +13,18 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Minimal CouchDB REST client for `couch.example.com`. Used by the food
+ * Minimal CouchDB REST client over HTTP Basic auth. The connection values
+ * (url, user, password) come from the on-device settings store at call time
+ * via [HealthDeps]; nothing is baked into the build. Used by the food
  * library ([LibraryRepository]), the daily log ([FoodLogRepository]), the
- * health metrics ([MetricsRepository]), and settings ([SettingsRepository]).
+ * health metrics ([MetricsRepository]), and the targets ([SettingsRepository]).
  *
- * Auth is HTTP Basic. All network calls are suspend and run on Dispatchers.IO.
- * Mirrors the plain CouchDB REST API the sibling clients use.
+ * All network calls are suspend and run on Dispatchers.IO.
  */
 class Couch(
-    url: String = BuildConfig.COUCH_URL,
-    private val user: String = BuildConfig.COUCH_USER,
-    private val password: String = BuildConfig.COUCH_PASSWORD,
+    private val url: String,
+    private val user: String,
+    private val password: String,
 ) {
     private val base = url.trimEnd('/')
     private val auth = Credentials.basic(user, password)

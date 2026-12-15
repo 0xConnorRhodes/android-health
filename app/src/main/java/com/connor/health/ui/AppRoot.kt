@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -18,9 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.connor.health.HealthApp
 import com.connor.health.ui.library.LibraryScreen
 import com.connor.health.ui.logfood.LogFoodScreen
 import com.connor.health.ui.metrics.MetricsScreen
+import com.connor.health.ui.settings.SettingsScreen
 import com.connor.health.ui.today.TodayScreen
 
 private enum class Tab(val label: String, val icon: ImageVector) {
@@ -28,10 +31,19 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Log("Log", Icons.Filled.Fastfood),
     Library("Library", Icons.Filled.Kitchen),
     Metrics("Metrics", Icons.Filled.Favorite),
+    Settings("Settings", Icons.Filled.Settings),
 }
 
 @Composable
-fun HealthAppRoot() {
+fun HealthAppRoot(app: HealthApp) {
+    // The whole data surface sits behind the on-device connection: until the
+    // CouchDB settings are filled in, Settings is the only screen. Saving a
+    // complete connection flips the app over to the tabs without a restart.
+    val configured = app.settingsStore.couchConfigured()
+    if (!configured) {
+        SettingsScreen(app = app, standalone = true)
+        return
+    }
     var tab by remember { mutableStateOf(Tab.Today) }
     Scaffold(
         bottomBar = {
@@ -52,6 +64,7 @@ fun HealthAppRoot() {
             Tab.Log -> LogFoodScreen(Modifier.padding(inner))
             Tab.Library -> LibraryScreen(Modifier.padding(inner))
             Tab.Metrics -> MetricsScreen(Modifier.padding(inner))
+            Tab.Settings -> SettingsScreen(app = app, modifier = Modifier.padding(inner))
         }
     }
 }

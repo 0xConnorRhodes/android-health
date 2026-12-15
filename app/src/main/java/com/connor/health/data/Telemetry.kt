@@ -3,38 +3,41 @@ package com.connor.health.data
 import android.content.Context
 import android.os.Build
 import android.util.Log
-import com.connor.health.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import okhttp3.Credentials
-import okhttp3.Dispatcher
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Best-effort telemetry + crash reporting into `app-telemetry`.
+ * Local diagnostics: app events and crash records appended to a file in
+ * the app's own storage. Nothing ever leaves the device, there is no
+ * network client here at all. Recording is off by default (Settings >
+ * Diagnostics); the flag is re-read for every event, so turning it on
+ * takes effect without a restart.
  *
- * [event] only enqueues on the caller; JSON + CouchDB `_bulk_docs` run on a
- * dedicated thread so the UI never shares IO with a POST.
+ * Performance contract: diagnostics must never cost frame time.
+ *  - [event] only snapshots a small map onto a concurrent queue and returns.
+ *    No JSON, no locks on the caller.
+ *  - A dedicated `telemetry` thread coalesces ~75 ms of events and appends
+ *    them as one file write, so bursts are one write, not N.
+ *
+ * File shape: files/telemetry/events.jsonl, one JSON doc per line
+ * (type, device, session, ts, source_hash, payload). Crash snapshots
+ * persist to last_crash.json first, so a crash killed before the next
+ * flush still lands in the file on the next launch.
  */
 object Telemetry {
     private const val TAG = "Telemetry"
-    private const val DB_NAME = "app-telemetry"
+    private const val EVENTS_FILE = "telemetry/events.jsonl"
     private const val CRASH_FILE = "last_crash.json"
     private const val COALESCE_MS = 75L
     private const val MAX_BATCH = 64
@@ -51,43 +54,21 @@ object Telemetry {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val workerStarted = AtomicBoolean(false)
 
-    private var endpoint: String? = null
-    private var authHeader: String = ""
+    private var enabled: () -> Boolean = { false }
     private var device: String = "unknown"
-    private var sourceHash: String = BuildConfig.SOURCE_HASH
+    private var sourceHash: String = com.connor.health.BuildConfig.SOURCE_HASH
     private var session: String = newId()
     private var filesDir: File? = null
 
-    private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .writeTimeout(6, TimeUnit.SECONDS)
-            .dispatcher(
-                Dispatcher().apply {
-                    maxRequests = 2
-                    maxRequestsPerHost = 2
-                },
-            )
-            .build()
-    }
-
-    fun init(context: Context) {
+    fun init(context: Context, diagnosticsEnabled: () -> Boolean = { false }) {
         filesDir = context.filesDir
-        endpoint = "${BuildConfig.COUCH_URL.trimEnd('/')}/$DB_NAME"
-        authHeader = Credentials.basic(BuildConfig.COUCH_USER, BuildConfig.COUCH_PASSWORD)
+        enabled = diagnosticsEnabled
         device = "${Build.MANUFACTURER}-${Build.MODEL}"
-        sourceHash = BuildConfig.SOURCE_HASH
         startWorker()
-        ensureDb()
-    }
-
-    fun ensureDb() {
-        scope.launch { ensureDbBlocking() }
     }
 
     fun event(type: String, payload: Map<String, Any?> = emptyMap()) {
-        if (endpoint == null) return
+        if (!enabled()) return
         queue.add(
             PendingEvent(
                 type = type,
@@ -99,6 +80,9 @@ object Telemetry {
     }
 
     fun reportCrash(thread: Thread, throwable: Throwable) {
+        // The crash record is gated by the same toggle as the event stream.
+        if (!enabled()) return
+        val dir = filesDir ?: return
         val payload = JSONObject().apply {
             put("thread", thread.name)
             put("exception", throwable.javaClass.name)
@@ -109,28 +93,24 @@ object Telemetry {
             put("_id", "crash-${System.currentTimeMillis()}-${newId()}")
         }
         runCatching {
-            val f = File(filesDir, CRASH_FILE)
+            val f = File(dir, CRASH_FILE)
             f.parentFile?.mkdirs()
             f.writeText(doc.toString())
-        }
-        val ep = endpoint
-        if (ep != null) {
-            val id = doc.optString("_id")
-            runCatching { putDoc("$ep/${enc(id)}", doc) }
         }
         Log.e(TAG, "crash on ${thread.name}: $throwable")
     }
 
+    /** Append a persisted crash record to the events file (the crash died
+     *  before the worker could flush it). Gated by the same toggle. */
     fun flushPendingCrash() {
-        val ep = endpoint ?: return
+        if (!enabled()) return
         val dir = filesDir ?: return
         scope.launch {
             val f = File(dir, CRASH_FILE)
             if (!f.exists()) return@launch
             runCatching {
-                val doc = JSONObject(f.readText())
-                val id = doc.optString("_id", "crash-${newId()}")
-                putDoc("$ep/${enc(id)}", doc)
+                val text = f.readText().trim()
+                if (text.isNotEmpty()) append(text + "\n")
             }
             runCatching { f.delete() }
         }
@@ -147,7 +127,7 @@ object Telemetry {
     }
 
     private fun flushQueue() {
-        val ep = endpoint ?: return
+        val dir = filesDir ?: return
         while (true) {
             val batch = ArrayList<PendingEvent>(MAX_BATCH)
             while (batch.size < MAX_BATCH) {
@@ -155,21 +135,19 @@ object Telemetry {
                 batch.add(next)
             }
             if (batch.isEmpty()) return
-            if (!postBulk(ep, batch)) {
-                for (e in batch) post(ep, docFrom(e))
+            val lines = StringBuilder()
+            for (e in batch) {
+                lines.append(docFrom(e).toString()).append('\n')
             }
+            runCatching { append(lines.toString()) }
         }
     }
 
-    private fun ensureDbBlocking() {
-        val ep = endpoint ?: return
-        runCatching {
-            val req = Request.Builder().url(ep)
-                .header("Authorization", authHeader)
-                .put(EMPTY_BODY.toRequestBody(JSON))
-                .build()
-            client.newCall(req).execute().close()
-        }
+    /** One locked append; the worker thread is the only writer. */
+    private fun append(text: String) {
+        val f = File(filesDir, EVENTS_FILE)
+        f.parentFile?.mkdirs()
+        f.appendText(text)
     }
 
     private fun docFrom(event: PendingEvent): JSONObject =
@@ -192,52 +170,12 @@ object Telemetry {
             when (v) {
                 null -> {}
                 is Map<*, *> -> @Suppress("UNCHECKED_CAST") o.put(k, toJson(v as Map<String, Any?>))
-                is List<*> -> o.put(k, JSONArray(v))
+                is List<*> -> o.put(k, org.json.JSONArray(v))
                 is Number, is Boolean, is String -> o.put(k, v)
                 else -> o.put(k, v.toString())
             }
         }
         return o
-    }
-
-    private fun postBulk(urlBase: String, batch: List<PendingEvent>): Boolean {
-        val docs = JSONArray()
-        for (e in batch) docs.put(docFrom(e))
-        val body = JSONObject().put("docs", docs)
-        var code = httpPost("$urlBase/_bulk_docs", body) ?: return false
-        if (code == 404) {
-            ensureDbBlocking()
-            code = httpPost("$urlBase/_bulk_docs", body) ?: return false
-        }
-        return code in 200..299
-    }
-
-    private fun post(url: String, doc: JSONObject) {
-        var code = httpPost(url, doc) ?: return
-        if (code == 404) {
-            ensureDbBlocking()
-            httpPost(url, doc)
-        }
-    }
-
-    private fun httpPost(url: String, doc: JSONObject): Int? = runCatching {
-        val req = Request.Builder().url(url)
-            .header("Authorization", authHeader)
-            .header("Content-Type", "application/json; charset=utf-8")
-            .post(doc.toString().toRequestBody(JSON))
-            .build()
-        client.newCall(req).execute().use { it.code }
-    }.getOrNull()
-
-    private fun putDoc(url: String, doc: JSONObject) {
-        runCatching {
-            val req = Request.Builder().url(url)
-                .header("Authorization", authHeader)
-                .header("Content-Type", "application/json; charset=utf-8")
-                .put(doc.toString().toRequestBody(JSON))
-                .build()
-            client.newCall(req).execute().close()
-        }
     }
 
     private fun newId(): String {
@@ -246,14 +184,9 @@ object Telemetry {
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
-
     private data class PendingEvent(
         val type: String,
         val payload: Map<String, Any?>,
         val ts: String,
     )
-
-    private val JSON = "application/json; charset=utf-8".toMediaType()
-    private const val EMPTY_BODY = ""
 }

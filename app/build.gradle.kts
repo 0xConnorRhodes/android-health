@@ -15,12 +15,6 @@ val versionProps = Properties().apply {
 }
 
 
-apply(from = rootProject.file("../secrets.gradle"))
-
-fun appSecret(property: String, extract: String): String =
-    (extra["secretLiteral"] as groovy.lang.Closure<*>).call(property, extract) as String
-
-
 android {
     namespace = "com.connor.health"
     compileSdk = 35
@@ -34,21 +28,10 @@ android {
         versionName = versionProps.getProperty("versionName") ?: "1.0"
         vectorDrawables { useSupportLibrary = true }
 
-        // CouchDB (couch.example.com) — same credentials as movie_player/notes.
-        // Used for the food library (food-catalog), the daily
-        // consumption log (daily-log), health metrics (metrics-db),
-        // and app settings (app-settings).
-        buildConfigField(
-            "String",
-            "COUCH_URL",
-            "\"https://couch.example.com\""
-        )
-        buildConfigField("String", "COUCH_USER", "\"user\"")
-        buildConfigField(
-            "String",
-            "COUCH_PASSWORD",
-            appSecret("couchPassword", """["app"]["token"]""")
-        )
+        // Nothing is baked into the build: the CouchDB connection (server
+        // URL, username, Keystore-encrypted password, database-name prefix)
+        // is user-entered on device in Settings, and local diagnostics are
+        // a device-local file behind an off-by-default toggle.
 
         // Content hash of the app source, passed by scripts/android-release as
         // -Papp.sourceHash. Baked into the APK so the release script can verify

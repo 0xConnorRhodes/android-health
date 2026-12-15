@@ -27,9 +27,14 @@ import java.time.Instant
  * doc loads / if it is absent.
  */
 class SettingsRepository(
-    private val couch: Couch,
+    private val deps: HealthDeps,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
+    /** Per-call accessors: the connection and the database name follow the
+     *  on-device settings, so a Settings change applies without a restart. */
+    private val couch get() = deps.couch()
+    private val DB get() = deps.db(DB_SUFFIX)
+
     private val _targets = MutableStateFlow(Targets(DEFAULT_TARGET_CALORIES))
     val targetsFlow: StateFlow<Targets> = _targets.asStateFlow()
 
@@ -87,7 +92,7 @@ class SettingsRepository(
 
     companion object {
         const val DEFAULT_TARGET_CALORIES = 1600
-        private const val DB = "app-settings"
+        const val DB_SUFFIX = "app-settings"
         private const val DOC_ID = "targets"
     }
 }

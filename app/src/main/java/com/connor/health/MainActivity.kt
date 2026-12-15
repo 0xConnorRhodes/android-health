@@ -14,10 +14,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val app = applicationContext as HealthApp
         setContent {
             HealthTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    HealthAppRoot()
+                    HealthAppRoot(app)
                 }
             }
         }

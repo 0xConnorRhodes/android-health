@@ -9,31 +9,58 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import com.connor.health.data.Couch
 import com.connor.health.data.FoodLogRepository
+import com.connor.health.data.HealthDeps
 import com.connor.health.data.LibraryRepository
 import com.connor.health.data.MetricsRepository
 import com.connor.health.data.SettingsRepository
+import com.connor.health.data.SettingsStore
 import com.connor.health.data.Telemetry
 
-class HealthApp : Application() {
-    val couch: Couch by lazy { Couch() }
-    val foodLog: FoodLogRepository by lazy { FoodLogRepository(couch) }
-    val library: LibraryRepository by lazy { LibraryRepository(couch) }
-    val metrics: MetricsRepository by lazy { MetricsRepository(couch) }
-    val settings: SettingsRepository by lazy { SettingsRepository(couch) }
+class HealthApp : Application(), HealthDeps {
+    val settingsStore: SettingsStore by lazy { SettingsStore(this) }
 
-    /** Emits once every time the process comes to the foreground — cold
+    /** Emits once every time the process comes to the foreground, cold
      *  start and every warm relaunch from the launcher/recents. Screens
      *  collect this to refetch on launch, so data written externally while
-     *  the app was backgrounded (e.g. an external client logging food)
-     *  shows up without the user pulling to refresh. Cold start needs no
-     *  signal (ViewModels load in init before the first emission). */
+     *  the app was backgrounded shows up without the user pulling to
+     *  refresh. Cold start needs no signal (ViewModels load in init before
+     *  the first emission). */
     private val _foregrounded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val foregrounded: SharedFlow<Unit> = _foregrounded.asSharedFlow()
 
+    // ---- repositories (singletons; their couch/db accessors are per call)
+
+    val foodLog: FoodLogRepository by lazy { FoodLogRepository(this) }
+    val library: LibraryRepository by lazy { LibraryRepository(this) }
+    val metrics: MetricsRepository by lazy { MetricsRepository(this) }
+    val settings: SettingsRepository by lazy { SettingsRepository(this) }
+
+    // ---- HealthDeps: per-call connection + database name -----------------
+
+    private var couchCache: Pair<Triple<String, String, String>, Couch>? = null
+
+    /** A Couch client built from the current settings. Rebuilt when any
+     *  connection field changes; the plain REST client is cheap to make but
+     *  reused while the settings stay put. */
+    override fun couch(): Couch {
+        val s = settingsStore
+        val key = Triple(s.couchUrl.value, s.couchUser.value, s.couchPassword.value)
+        couchCache?.let { (old, c) -> if (old == key) return c }
+        val c = Couch(key.first, key.second, key.third)
+        couchCache = key to c
+        return c
+    }
+
+    /** The user-entered prefix + the fixed suffix, e.g. prefix "health-" +
+     *  "food-log". Empty until the user configures it; screens stay gated
+     *  off until then. */
+    override fun db(suffix: String): String = settingsStore.dbPrefix.value + suffix
+
     override fun onCreate() {
         super.onCreate()
-        // Telemetry + crash capture first, so even an early crash is logged.
-        Telemetry.init(this)
+        // Diagnostics + crash capture first, so even an early crash is
+        // recorded when the toggle is on. Both are device-local only.
+        Telemetry.init(this) { settingsStore.diagnosticsEnabled.value }
         Telemetry.flushPendingCrash()
         Telemetry.event("app_open")
         installCrashHandler()
@@ -49,10 +76,9 @@ class HealthApp : Application() {
         })
     }
 
-    /** Capture every uncaught exception, ship the stack trace to the telemetry
-     *  DB, then defer to the platform's default handler (terminates process).
-     *  The report is persisted locally first so it survives even if the network
-     *  call fails mid-crash. */
+    /** Capture every uncaught exception into the local crash record (device
+     *  storage only, behind the diagnostics toggle), then defer to the
+     *  platform's default handler (terminates process). */
     private fun installCrashHandler() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->

@@ -18,10 +18,15 @@ import java.time.Instant
  * UTC string) is compared lexicographically with `$gte`/`$lt`.
  */
 class FoodLogRepository(
-    private val couch: Couch,
+    private val deps: HealthDeps,
     /** Zone the daily log is interpreted in. */
     private val zone: ZoneId = ZoneId.of("America/Chicago"),
 ) {
+    /** Per-call accessors: the connection and the database name follow the
+     *  on-device settings, so a Settings change applies without a restart. */
+    private val couch get() = deps.couch()
+    private val DB get() = deps.db(DB_SUFFIX)
+
     private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
 
     /**
@@ -145,7 +150,7 @@ class FoodLogRepository(
     }
 
     companion object {
-        const val DB = "daily-log"
+        const val DB_SUFFIX = "food-log"
 
         /** ISO-8601 UTC with milliseconds and a trailing Z, e.g. 2026-05-23T13:18:47.354Z. */
         fun isoNow(instant: Instant = Instant.now()): String =

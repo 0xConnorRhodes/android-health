@@ -9,7 +9,11 @@ import org.json.JSONObject
  * inches, temperature in Fahrenheit); blood_pressure stores integer
  * `systolic`/`diastolic` (mmHg implied). An optional `note` may ride along.
  */
-class MetricsRepository(private val couch: Couch) {
+class MetricsRepository(private val deps: HealthDeps) {
+    /** Per-call accessors: the connection and the database name follow the
+     *  on-device settings, so a Settings change applies without a restart. */
+    private val couch get() = deps.couch()
+    private val DB get() = deps.db(DB_SUFFIX)
 
     /** All readings, newest first. */
     suspend fun getAll(): List<MetricReading> =
@@ -67,7 +71,7 @@ class MetricsRepository(private val couch: Couch) {
         couch.delete(DB, reading.id, reading.rev)
 
     companion object {
-        const val DB = "metrics-db"
+        const val DB_SUFFIX = "metrics"
     }
 }
 
