@@ -1,8 +1,7 @@
 # Health
 
-An Android food and health tracker over your own CouchDB:
-a daily food and medicine log with macro targets, a read-only food
-catalog, and per-type metric history.
+An Android food and health tracker: daily log, macro targets,
+read-only food catalog, metric history, over your own CouchDB.
 
 ## What it does
 
