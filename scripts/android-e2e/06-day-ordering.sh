@@ -2,29 +2,23 @@
 # health day ordering — the day view (Today) lists the day's entries NEWEST
 # FIRST: most recent at the top, least recent at the bottom, by timestamp.
 #
-# Data: three clearly-named probe entries are inserted into the production
-# daily-log for a day THREE DAYS IN THE FUTURE (no real entries can
-# exist there) at 08:15, 12:30 and 17:45 America/Chicago, so the day view
-# contains exactly the probes. The date is reached with the Next-day button.
-# Probe bounds in the uiautomator dump must order Late above Mid above
-# Early, the date header must sit fully below the status bar (no overlap),
-# and probes are deleted afterwards (trap + start-of-run purge + zero-left
-# check). Probe names "E2E Order …", type e2e_day_order_probe.
+# Data: three clearly-named probe entries are written into the local double's
+# daily-log database for a day THREE DAYS IN THE FUTURE (no other entries
+# can exist there) at 08:15, 12:30 and 17:45 America/Chicago, so the day
+# view contains exactly the probes. The date is reached with the Next-day
+# button. Probe bounds in the uiautomator dump must order Late above Mid
+# above Early, the date header must sit fully below the status bar (no
+# overlap), and probes are deleted afterwards (trap + start-of-run purge +
+# zero-left check). Probe names "E2E Order ...", type e2e_day_order_probe.
 #
-# Needs, on the host running the scenario:
-#   HEALTH_E2E_COUCH_PASS_FILE   file with the CouchDB admin password
-#                                (default /tmp/health-e2e-couch-pass)
-#
-# Postures: asserted unfolded, then folded and unfolded again on fold AVDs —
+# Postures: asserted unfolded, then folded and unfolded again on fold AVDs,
 # each posture gets a screenshot, a status-bar legibility pixel check, and
 # the same ordering + overlap assertions (skipped on non-foldable AVDs).
-. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 
 PKG="${E2E_PKG:?}"
-COUCH_LOG="https://couch.example.com/daily-log"
-COUCH_PASS_FILE="${HEALTH_E2E_COUCH_PASS_FILE:-/tmp/health-e2e-couch-pass}"
-[ -f "$COUCH_PASS_FILE" ] || { echo "missing couch pass file $COUCH_PASS_FILE"; exit 1; }
-AUTH="user:$(cat "$COUCH_PASS_FILE")"
+
+hc_start_backend
 
 RUN_ID=$(date +%s)
 PROBE_TYPE="e2e_day_order_probe"
@@ -48,41 +42,36 @@ EARLY_NAME="E2E Order Early $RUN_ID"
 MID_NAME="E2E Order Mid $RUN_ID"
 LATE_NAME="E2E Order Late $RUN_ID"
 
-urlescape() { python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
-
-couch_del() { # ID — best effort
-    local rev
-    rev=$(curl -s -u "$AUTH" "$COUCH_LOG/$(urlescape "$1")" \
-        | python3 -c 'import json,sys; print(json.load(sys.stdin).get("_rev",""))' 2>/dev/null)
-    [ -n "$rev" ] && curl -s -o /dev/null -u "$AUTH" \
-        -X DELETE "$COUCH_LOG/$(urlescape "$1")?rev=$rev"
+purge_probes() {
+    HC_DOCS food-log | python3 -c '
+import json, sys
+for d in json.load(sys.stdin):
+    if d.get("type") == "e2e_day_order_probe":
+        print(d["_id"])
+' | while IFS= read -r id; do hc_del_doc food-log "$id"; done
     return 0
 }
 
-purge_probes() {
-    # A curl-like User-Agent is required: the reverse proxy in front of
-    # couch.example.com 403s the default Python-urllib UA as a bot.
-    python3 - "$AUTH" "$PROBE_TYPE" <<'PY' | while IFS= read -r id; do couch_del "$id"; done
-import json, sys, urllib.request, base64
-auth, ptype = sys.argv[1], sys.argv[2]
-UA = {"Content-Type": "application/json", "User-Agent": "health-e2e/1.0",
-      "Authorization": "Basic " + base64.b64encode(auth.encode()).decode()}
-req = urllib.request.Request(
-    "https://couch.example.com/daily-log/_find", method="POST",
-    data=json.dumps({"selector": {"type": ptype}, "limit": 100}).encode(),
-    headers=dict(UA))
-for doc in json.load(urllib.request.urlopen(req)).get("docs", []):
-    print(doc["_id"])
-PY
+hc_del_doc() { # SUFFIX ID — best-effort delete through the double
+    local rev
+    rev=$(HC_DOCS "$1" | python3 -c '
+import json, sys
+for d in json.load(sys.stdin):
+    if d.get("_id") == sys.argv[1]:
+        print(d.get("_rev", ""))
+        break
+' "$2")
+    if [ -n "$rev" ]; then
+        curl -s -o /dev/null -X DELETE \
+            "$HC_BASE/$HC_PREFIX$1/$(urlescape "$2")?rev=$rev"
+    fi
+    return 0
 }
 
+urlescape() { python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
+
 insert_probe() { # ID NAME TIMESTAMP
-    local code
-    code=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X PUT "$COUCH_LOG/$(urlescape "$1")" \
-        -H 'Content-Type: application/json' \
-        -d "$(printf '{"name":"%s","type":"%s","amount":1,"unit":"","timestamp":"%s","nutrition":{"calories":0}}' \
-            "$2" "$PROBE_TYPE" "$3")")
-    [ "$code" = "201" ] || { echo "e2e: insert probe $1 failed ($code)" >&2; exit 1; }
+    HC_PUT food-log "[{\"_id\":\"$1\",\"name\":\"$2\",\"type\":\"$PROBE_TYPE\",\"amount\":1,\"unit\":\"\",\"timestamp\":\"$3\",\"nutrition\":{\"calories\":0}}]"
 }
 
 # Ordering + status-bar overlap in the CURRENT posture: the three probe
@@ -129,14 +118,14 @@ adb_e shell am force-stop "$PKG"
 adb_e shell wm size reset >/dev/null 2>&1 || true
 adb_e shell wm density reset >/dev/null 2>&1 || true
 
+HC_SEED '{"dbs": {}}'
 insert_probe "e2e-order-early-$RUN_ID" "$EARLY_NAME" "$EARLY_TS"
 insert_probe "e2e-order-mid-$RUN_ID" "$MID_NAME" "$MID_TS"
 insert_probe "e2e-order-late-$RUN_ID" "$LATE_NAME" "$LATE_TS"
 trap purge_probes EXIT
 
 # --- leg 1: navigate to the probe day, assert ordering (unfolded) -----------
-e2e_launch "$PKG/.MainActivity"
-e2e_wait_text "FOOD" 30
+HC_LAUNCH
 # Day view starts on today; step to today+3 via the Next-day buttons.
 e2e_tap_text "Next day"; sleep 1
 e2e_tap_text "Next day"; sleep 1
@@ -163,18 +152,11 @@ fi
 
 # --- cleanup is verified -----------------------------------------------------
 purge_probes
-LEFT=$(python3 - "$AUTH" "$PROBE_TYPE" <<'PY'
-import json, sys, urllib.request, base64
-auth, ptype = sys.argv[1], sys.argv[2]
-UA = {"Content-Type": "application/json", "User-Agent": "health-e2e/1.0",
-      "Authorization": "Basic " + base64.b64encode(auth.encode()).decode()}
-req = urllib.request.Request(
-    "https://couch.example.com/daily-log/_find", method="POST",
-    data=json.dumps({"selector": {"type": ptype}, "limit": 100}).encode(),
-    headers=dict(UA))
-print(len(json.load(urllib.request.urlopen(req)).get("docs", [])))
-PY
-)
-[ "$LEFT" = "0" ] || { echo "e2e: $LEFT probe doc(s) left in CouchDB" >&2; exit 1; }
+sleep 1
+LEFT=$(HC_DOCS food-log | python3 -c '
+import json, sys
+print(sum(1 for d in json.load(sys.stdin) if d.get("type") == "e2e_day_order_probe"))
+')
+[ "$LEFT" = "0" ] || { echo "e2e: $LEFT probe doc(s) left in the double" >&2; exit 1; }
 
-echo "e2e: PASS — day view newest-first ($TARGET_DATE: late 17:45 on top, mid 12:30, early 08:15 at bottom)"
+echo "e2e: PASS, day view newest-first ($TARGET_DATE: late 17:45 on top, mid 12:30, early 08:15 at bottom)"

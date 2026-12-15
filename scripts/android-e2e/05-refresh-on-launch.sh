@@ -1,88 +1,76 @@
 #!/usr/bin/env bash
-# health refresh-on-launch: launching the app — cold start AND warm relaunch
-# (process still alive, brought back from the home screen) — must show fresh
-# CouchDB data on the food log (Today) and Metrics tabs with no manual
-# refresh. The warm leg is the bug this scenario guards: before the fix the
-# Today screen only refetched on tab re-entry or a local write, so entries
-# logged externally while the app was backgrounded (e.g. an external client logging food
-# while away from the app) stayed invisible until the toolbar Refresh was tapped.
+# health refresh-on-launch: launching the app, cold start AND warm relaunch
+# (process still alive, brought back from the home screen), must show fresh
+# data on the food log (Today) and Metrics tabs with no manual refresh. The
+# warm leg is the bug this scenario guards: before the fix the Today screen
+# only refetched on tab re-entry or a local write, so entries logged
+# externally while the app was backgrounded stayed invisible until the
+# toolbar Refresh was tapped.
 #
-# Data: writes clearly-named probe docs into the PRODUCTION daily-log
-# (and metrics-db) while the app is backgrounded, asserts they appear
-# without any refresh tap, then deletes them (trap + start-of-run purge of
-# same-named leftovers). Probes live for seconds and are named "E2E … Probe".
-#
-# Needs, on the host running the scenario:
-#   HEALTH_E2E_COUCH_PASS_FILE   file with the CouchDB admin password
-#                                (default /tmp/health-e2e-couch-pass)
+# Data: probe docs are written into the local double's daily-log (and
+# metrics) database while the app is backgrounded, asserted to appear
+# without any refresh tap, then deleted (trap + start-of-run purge of
+# same-named leftovers). Probes live for seconds and are named "E2E ... Probe".
 #
 # Postures: the refresh legs run unfolded; on a fold AVD the scenario then
 # folds and re-asserts Today rendering + status-bar legibility in both
 # postures (skipped on non-foldable AVDs).
-. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 
 PKG="${E2E_PKG:?}"
-COUCH_LOG="https://couch.example.com/daily-log"
-COUCH_MET="https://couch.example.com/metrics-db"
-COUCH_PASS_FILE="${HEALTH_E2E_COUCH_PASS_FILE:-/tmp/health-e2e-couch-pass}"
-[ -f "$COUCH_PASS_FILE" ] || { echo "missing couch pass file $COUCH_PASS_FILE"; exit 1; }
-AUTH="user:$(cat "$COUCH_PASS_FILE")"
+
+hc_start_backend
 
 RUN_ID=$(date +%s)
-COLD_ID="e2e-refresh-cold-$RUN_ID"
-WARM_ID="e2e-refresh-warm-$RUN_ID"
+COLD_ID="seed-cold-$RUN_ID"
+WARM_ID="seed-warm-$RUN_ID"
 COLD_NAME="E2E Cold Probe $RUN_ID"
 WARM_NAME="E2E Warm Probe $RUN_ID"
 MET_TYPE="e2e_refresh_probe"   # MetricsScreen labels it "E2e refresh probe"
 
-urlescape() { python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
-
-couch_doc() { # DB_URL ID — doc JSON on stdout ("" when absent)
-    curl -s -u "$AUTH" "$1/$(urlescape "$2")"
-}
-
-couch_del() { # DB_URL ID — best effort
-    local rev
-    rev=$(couch_doc "$1" "$2" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("_rev",""))' 2>/dev/null)
-    [ -n "$rev" ] && curl -s -o /dev/null -u "$AUTH" \
-        -X DELETE "$1/$(urlescape "$2")?rev=$rev"
+hc_del_doc() { # SUFFIX ID — best-effort delete through the double
+    curl -s "$HC_BASE/$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote('$HC_PREFIX'+sys.argv[1], safe=''))" "$1")/$(urlescape "$2")" \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin).get("_rev",""))' \
+        | while read -r rev; do
+            [ -n "$rev" ] && curl -s -o /dev/null -X DELETE \
+                "$HC_BASE/$HC_PREFIX$1/$(urlescape "$2")?rev=$rev"
+          done
     return 0
 }
 
-purge_probes() {
-    # A curl-like User-Agent is required: the reverse proxy in front of
-    # couch.example.com 403s the default Python-urllib UA as a bot.
-    python3 - "$AUTH" <<'PY' | while IFS='|' read -r db id; do
-import json, sys, urllib.request, base64
-auth = base64.b64encode(sys.argv[1].encode()).decode()
-UA = {"Content-Type": "application/json", "User-Agent": "health-e2e/1.0",
-      "Authorization": "Basic " + auth}
-sel = {"$or": [
-    {"$and": [{"name": {"$gte": "E2E Cold Probe"}}, {"name": {"$lt": "E2E Cold ProbF"}}]},
-    {"$and": [{"name": {"$gte": "E2E Warm Probe"}}, {"name": {"$lt": "E2E Warm ProbF"}}]},
-    {"type": "e2e_refresh_probe"},
-]}
-for db in ("daily-log", "metrics-db"):
-    req = urllib.request.Request(
-        f"https://couch.example.com/{db}/_find", method="POST",
-        data=json.dumps({"selector": sel, "limit": 100}).encode(), headers=dict(UA))
-    body = json.load(urllib.request.urlopen(req))
-    for doc in body.get("docs", []):
-        print(f"{db}|{doc['_id']}")
+urlescape() { python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
+
+seed_log_probe() { # ID NAME -> docs json
+    local ts
+    ts=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+    python3 - "$1" "$2" "$ts" <<'PY'
+import json, sys
+print(json.dumps([
+    {"_id": sys.argv[1], "name": sys.argv[2], "type": "food", "amount": 1,
+     "unit": "", "timestamp": sys.argv[3], "nutrition": {"calories": 0}},
+]))
 PY
-        couch_del "https://couch.example.com/$db" "$id"
-    done
+}
+
+hc_insert_log_probe() { # ID NAME
+    HC_PUT food-log "$(seed_log_probe "$1" "$2")"
+}
+
+purge_probes() {
+    HC_DOCS food-log | python3 -c '
+import json, sys
+for d in json.load(sys.stdin):
+    if d.get("name", "").startswith("E2E ") and "Probe" in d.get("name", ""):
+        print(d["_id"])
+' | while read -r id; do hc_del_doc food-log "$id"; done
+    HC_DOCS metrics | python3 -c '
+import json, sys
+for d in json.load(sys.stdin):
+    if d.get("type") == "e2e_refresh_probe":
+        print(d["_id"])
+' | while read -r id; do hc_del_doc metrics "$id"; done
 }
 trap purge_probes EXIT
-
-insert_log_probe() { # ID NAME
-    local ts code
-    ts=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
-    code=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X PUT "$COUCH_LOG/$1" \
-        -H 'Content-Type: application/json' \
-        -d "$(printf '{"name":"%s","type":"food","amount":1,"unit":"","timestamp":"%s","nutrition":{"calories":0}}' "$2" "$ts")")
-    [ "$code" = "201" ] || { echo "e2e: insert log probe $1 failed ($code)" >&2; exit 1; }
-}
 
 # --- clean slate ------------------------------------------------------------
 purge_probes
@@ -90,10 +78,24 @@ adb_e shell am force-stop "$PKG"
 adb_e shell wm size reset >/dev/null 2>&1 || true
 adb_e shell wm density reset >/dev/null 2>&1 || true
 
+# Base seed: one library food + one today entry so the app has content.
+HC_SEED "{\"dbs\": {
+  \"food-library\": [
+    {\"_id\": \"seed-banana-$RUN_ID\", \"name\": \"Banana\", \"type\": \"food\",
+     \"serving\": \"1 medium\", \"description\": \"\", \"aliases\": [],
+     \"nutrition\": {\"calories\": 232}, \"nutritionSource\": \"\",
+     \"restaurant\": \"\", \"ingredients\": [], \"maxDosage\": \"\", \"tags\": [], \"notes\": \"\"}
+  ],
+  \"food-log\": [
+    {\"_id\": \"seed-log-$RUN_ID\", \"name\": \"Banana\", \"type\": \"food\",
+     \"amount\": 1, \"unit\": \"servings\", \"nutrition\": {\"calories\": 232},
+     \"timestamp\": \"$(date -u +%Y-%m-%dT%H):00:00.000Z\"}
+  ]
+}}"
+
 # --- leg 1: cold start fetches fresh ---------------------------------------
-insert_log_probe "$COLD_ID" "$COLD_NAME"
-e2e_launch "$PKG/.MainActivity"
-e2e_wait_text "FOOD" 30
+hc_insert_log_probe "$COLD_ID" "$COLD_NAME"
+HC_LAUNCH
 e2e_scroll_to_text "$COLD_NAME" 24   # node helpers are exact-match, not substring
 e2e_screenshot 01-cold-probe
 e2e_assert_status_bar_legible "$E2E_OUT/01-cold-probe.png" cold-probe
@@ -103,10 +105,8 @@ PID1=$(adb_e shell pidof "$PKG" | tr -d '[:space:]')
 [ -n "$PID1" ] || { echo "e2e: app not running after cold start" >&2; exit 1; }
 adb_e shell input keyevent KEYCODE_HOME
 sleep 2
-insert_log_probe "$WARM_ID" "$WARM_NAME"
-curl -s -o /dev/null -u "$AUTH" -X PUT "$COUCH_MET/e2e-refresh-met-$RUN_ID" \
-    -H 'Content-Type: application/json' \
-    -d '{"type":"e2e_refresh_probe","timestamp":"'$(date -u +%Y-%m-%dT%H:%M:%S.000Z)'","amount":42,"unit":"pounds"}'
+hc_insert_log_probe "$WARM_ID" "$WARM_NAME"
+HC_PUT metrics "[{\"type\":\"e2e_refresh_probe\",\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\",\"amount\":42,\"unit\":\"pounds\"}]"
 # Relaunch via the launcher intent: warm start, the existing task/activity
 # resumes. No tap on the Today screen's Refresh button ever happens.
 e2e_launch "$PKG"
@@ -150,25 +150,17 @@ fi
 
 # --- cleanup is verified ----------------------------------------------------
 purge_probes
-LEFT=$(python3 - "$AUTH" <<'PY'
-import json, sys, urllib.request, base64
-auth = base64.b64encode(sys.argv[1].encode()).decode()
-UA = {"Content-Type": "application/json", "User-Agent": "health-e2e/1.0",
-      "Authorization": "Basic " + auth}
-sel = {"$or": [
-    {"$and": [{"name": {"$gte": "E2E Cold Probe"}}, {"name": {"$lt": "E2E Cold ProbF"}}]},
-    {"$and": [{"name": {"$gte": "E2E Warm Probe"}}, {"name": {"$lt": "E2E Warm ProbF"}}]},
-    {"type": "e2e_refresh_probe"},
-]}
-n = 0
-for db in ("daily-log", "metrics-db"):
-    req = urllib.request.Request(
-        f"https://couch.example.com/{db}/_find", method="POST",
-        data=json.dumps({"selector": sel, "limit": 100}).encode(), headers=dict(UA))
-    n += len(json.load(urllib.request.urlopen(req)).get("docs", []))
-print(n)
-PY
-)
-[ "$LEFT" = "0" ] || { echo "e2e: $LEFT probe doc(s) left in CouchDB" >&2; exit 1; }
+sleep 1
+LEFT=$(HC_DOCS food-log | python3 -c '
+import json, sys
+print(sum(1 for d in json.load(sys.stdin)
+          if d.get("name", "").startswith("E2E ") and "Probe" in d.get("name", "")))
+') || LEFT=1
+LEFT_MET=$(HC_DOCS metrics | python3 -c '
+import json, sys
+print(sum(1 for d in json.load(sys.stdin) if d.get("type") == "e2e_refresh_probe"))
+') || LEFT_MET=1
+[ "$LEFT" = "0" ] || { echo "e2e: $LEFT probe doc(s) left in the double's daily-log" >&2; exit 1; }
+[ "$LEFT_MET" = "0" ] || { echo "e2e: $LEFT_MET probe doc(s) left in the double's metrics" >&2; exit 1; }
 
-echo "e2e: PASS — fresh data on launch (cold + warm relaunch, no manual refresh)"
+echo "e2e: PASS, fresh data on launch (cold + warm relaunch, no manual refresh)"

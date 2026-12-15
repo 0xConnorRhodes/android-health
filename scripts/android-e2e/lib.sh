@@ -146,6 +146,87 @@ e2e_subscribe_feed_url() { # URL
     exit 1
 }
 
+# Type one line into the settings field currently focused, IME-truncation
+# tolerant (the same retry shape as e2e_subscribe_feed_url). The field is
+# found by its label in the dump, then clicked to focus.
+e2e_settings_field() { # LABEL VALUE
+    local label="$1" value="$2" i
+    e2e_tap_text "$label"
+    sleep 1
+    for i in 1 2 3; do
+        adb_e shell "input text '$value'"
+        sleep 1
+        if e2e_dump | grep -q "text=\"$value\""; then
+            return 0
+        fi
+        adb_e shell input keyevent 123   # MOVE_END
+        for _ in $(seq 1 60); do adb_e shell input keyevent 67; done  # DEL
+    done
+    echo "e2e: FAIL — IME kept dropping characters typing $label" >&2
+    exit 1
+}
+
+# Configure sync through the REAL Settings UI (the settings-first proof:
+# no seed shortcut). Assumes the app is open on the home screen. Scrolls
+# the sync section into view, fills the four fields, saves, and verifies
+# the configured line flipped.
+e2e_configure_sync() { # SERVER_URL DB USER PASSWORD
+    e2e_tap_text "More options"
+    e2e_wait_text "Settings" 10
+    e2e_tap_text "Settings"
+    e2e_wait_text "Server URL" 15
+    e2e_settings_field "Server URL" "$1"
+    # the label taps above move focus; hide the keyboard between fields
+    adb_e shell input keyevent 111   # ESCAPE dismisses the IME
+    sleep 1
+    e2e_scroll_to_text "Database"
+    e2e_settings_field "Database" "$2"
+    adb_e shell input keyevent 111
+    sleep 1
+    e2e_scroll_to_text "Username"
+    e2e_settings_field "Username" "$3"
+    adb_e shell input keyevent 111
+    sleep 1
+    e2e_scroll_to_text "Password"
+    e2e_settings_field "Password" "$4"
+    adb_e shell input keyevent 111
+    sleep 1
+    e2e_scroll_to_text "Save sync settings"
+    e2e_tap_text "Save sync settings"
+    sleep 1
+    if ! e2e_text_on_screen "Configured — sync on"; then
+        e2e_screenshot fail-sync-config
+        echo "e2e: FAIL — sync settings not configured after Save (fail-sync-config.png)" >&2
+        exit 1
+    fi
+}
+
+# Stream the device's local diagnostics file into OUT/telemetry.jsonl so
+# the fixture's telemetry/wait-telemetry readers work unchanged (diagnostics
+# are device-local now; nothing posts them to a server). Streams only NEW
+# bytes each poll (offset-tracked), appended under a lock so a concurrent
+# read never sees a torn line. Start AFTER sync is configured (the toggle
+# ships off) and kill the pid on exit.
+e2e_telemetry_stream_start() { # OUT_DIR PKG
+    local out="$1" pkg="$2"
+    : > "$out/telemetry.jsonl"
+    echo 0 > "$out/.tel-offset"
+    (
+        while true; do
+            local size offset
+            size=$(adb_e shell run-as "$pkg" sh -c 'wc -c < files/telemetry/events.jsonl 2>/dev/null' | tr -d '\r ' )
+            offset=$(cat "$out/.tel-offset")
+            if [ -n "$size" ] && [ "$size" -gt "$offset" ] 2>/dev/null; then
+                adb_e shell run-as "$pkg" sh -c "tail -c +$((offset + 1)) files/telemetry/events.jsonl 2>/dev/null" \
+                    | tr -d '\r' >> "$out/telemetry.jsonl"
+                echo "$size" > "$out/.tel-offset"
+            fi
+            sleep 2
+        done
+    ) &
+    echo "$!"
+}
+
 # Posture-adaptive player gestures. The phone-fixed coordinates these
 # replace (y=2250 on a 1080x2340 display) MISS on the unfolded fold
 # (2076x2152 — the start y is past the bottom edge, so Android cancels the
@@ -423,11 +504,11 @@ e2e_launch() { # component (pkg/.Activity) or bare package
 # --- e2e test-send marker (assistant_proxy voice sends) ---------------
 # A voice clip uploaded while files/e2e_test_mode exists in the app's
 # data dir rides the wire marked e2e_test=true; /wear/voice routes
-# marked clips to the test side channel — never the main target —
+# marked clips to the syslog side chat — never Connor's main chat —
 # and prefixes the delivered text with "E2E test:" (the marker file
 # convention lives in UploadWorker.kt). Call *_on AFTER force-stopping
 # the app and BEFORE the first launch; call *_off in your EXIT trap so
-# the user's own recordings are never marked. The app also ignores a
+# Connor's own recordings are never marked. The app also ignores a
 # marker older than 6h, so a scenario killed before cleanup cannot
 # mark anything.
 e2e_test_sends_on() { # PKG
@@ -607,7 +688,7 @@ e2e_scroll_up_to_text() { # TARGET [MAX_TRIES]
 # marker file in the app's private storage; the app checks it before creating
 # its sync engine or scheduling the periodic sync worker (see SyncOptOut in
 # the app source), so notes seeded by a scenario can NEVER reach the
-# configured CouchDB database. This replaces the old airplane-mode trick,
+# production CouchDB database. This replaces the old airplane-mode trick,
 # which was device-global and failed open: on 2026-11-07 a queued sync fired
 # after airplane mode was lifted and the seeded E2E daily note overwrote the
 # real one in production.
@@ -636,8 +717,7 @@ e2e_disable_app_sync() { # PKG
 # poll for it and tap it when it appears. No-ops when PROMPT_TEXT is
 # not on screen (the grant already exists and the app is not asking).
 # For apps whose library lives behind SAF (music_player v2+); the
-# step-by-step ancestor of this flow lives in the
-# android-audiobook-player repo (audiobook_player/05-volume.sh).
+# step-by-step ancestor of this flow is audiobook_player/05-volume.sh.
 e2e_grant_tree_via_picker() { # PROMPT_TEXT FOLDER_NAME
     local prompt="$1" folder="$2" i tapped=""
     e2e_text_on_screen "$prompt" || return 0
@@ -1034,9 +1114,8 @@ e2e_shizuku_server_start() {
 # Install + start in one go, for scenarios that need no grant in between.
 e2e_shizuku_start() { e2e_shizuku_install && e2e_shizuku_server_start; }
 
-# ---- foldable posture primitives (file_manager
-# 05-open-external originals, promoted here so a second posture-aware
-# scenario doesn't copy them) ----
+# ---- foldable posture primitives (file_manager 05-open-external originals,
+# promoted here so a second posture-aware scenario doesn't copy them) ----
 
 e2e_is_fold_avd() { # true when the AVD exposes >= 2 displays (fold profile)
     local n
@@ -1256,7 +1335,7 @@ _E2E_DEV_USERROT=""
 # `podcasts_disable_sync` switch the podcasts scenarios set; the previous
 # value is saved). On a real device only: wake and unlock, lock the
 # display to portrait (scenarios are written against the portrait pool
-# AVD; the Pixel 8a lies on its side on the desk machine with auto-rotate on,
+# AVD; the Pixel 8a lies on its side on the desktop machine with auto-rotate on,
 # and in landscape its first run timed out on the first dump assertion),
 # mute media volume (the fixture tones are loud; previous value saved)
 # and lift app-idle (an APK installed over adb and never tapped by a user
