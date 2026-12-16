@@ -2,6 +2,9 @@
 <!-- Debug builds only: the e2e local double (backend.py) serves plain
      HTTP on the emulator's host loopback (10.0.2.2), and cleartext stays
      off in release — production talks HTTPS only. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:usesCleartextTraffic="true" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
 </manifest>
