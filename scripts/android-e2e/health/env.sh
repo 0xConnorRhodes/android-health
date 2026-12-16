@@ -117,11 +117,16 @@ HC_LAUNCH() { # configure + cold launch, waits for the Today screen
     adb_e shell am force-stop "$PKG" 2>/dev/null || true
     sleep 1
     HC_CONFIG
-    # The receiver's prefs.edit{} is apply() (async flush); a launch that
-    # reuses the receiver's process can construct the settings store before
-    # the write lands and show Not configured forever. Stop the process so
-    # the launch cold-reads flushed prefs (verified on the pooled fold AVD:
-    # without this the app sits on Connect; with it the tabs render).
+    # The receiver's prefs.edit{} is apply() (async flush, and the first
+    # write also runs a Keystore keygen); killing the process early loses
+    # the write and the launch cold-reads empty prefs — Not configured
+    # forever. Wait until the file on device actually carries the prefix,
+    # then stop the process and launch (verified on the pooled fold AVD).
+    for _ in $(seq 1 30); do
+        prefs=$(adb_e shell "run-as $PKG cat shared_prefs/settings.xml 2>/dev/null")
+        case "$prefs" in *db_prefix*) break ;; esac
+        sleep 0.5
+    done
     adb_e shell am force-stop "$PKG" 2>/dev/null || true
     sleep 1
     e2e_launch "$PKG/.MainActivity"
