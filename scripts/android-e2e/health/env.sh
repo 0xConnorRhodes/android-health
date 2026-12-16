@@ -123,7 +123,7 @@ HC_LAUNCH() { # configure + cold launch, waits for the Today screen
     # forever. Wait until the file on device actually carries the prefix,
     # then stop the process and launch (verified on the pooled fold AVD).
     for _ in $(seq 1 30); do
-        prefs=$(adb_e shell "run-as $PKG cat shared_prefs/settings.xml 2>/dev/null")
+        prefs=$(adb_e shell "run-as $PKG cat shared_prefs/settings.xml 2>/dev/null" || true)
         case "$prefs" in *db_prefix*) break ;; esac
         sleep 0.5
     done
