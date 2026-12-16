@@ -29,10 +29,12 @@ WARM_NAME="E2E Warm Probe $RUN_ID"
 MET_TYPE="e2e_refresh_probe"   # MetricsScreen labels it "E2e refresh probe"
 
 hc_del_doc() { # SUFFIX ID — best-effort delete through the double
-    curl -s "$HC_BASE/$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote('$HC_PREFIX'+sys.argv[1], safe=''))" "$1")/$(urlescape "$2")" \
+    # The doc routes are auth-enforced (the whole point of the double); the
+    # control endpoints are not, so these curls must carry the credentials.
+    curl -s -u "$HC_USER:$HC_PASS" "$HC_BASE/$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote('$HC_PREFIX'+sys.argv[1], safe=''))" "$1")/$(urlescape "$2")" \
         | python3 -c 'import json,sys; print(json.load(sys.stdin).get("_rev",""))' \
         | while read -r rev; do
-            [ -n "$rev" ] && curl -s -o /dev/null -X DELETE \
+            [ -n "$rev" ] && curl -s -o /dev/null -u "$HC_USER:$HC_PASS" -X DELETE \
                 "$HC_BASE/$HC_PREFIX$1/$(urlescape "$2")?rev=$rev"
           done
     return 0
