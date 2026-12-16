@@ -114,8 +114,10 @@ HC_CONFIG() { # write the app's connection settings on device (the same
 }
 
 HC_LAUNCH() { # configure + cold launch, waits for the Today screen
-    adb_e shell am force-stop "$PKG" 2>/dev/null || true
-    sleep 1
+    # No force-stop before the broadcast: a force-stopped app receives NO
+    # broadcasts at all (even explicit-component ones) until it is started
+    # again, and the configure never lands (verified on the pooled fold
+    # AVD). The receiver runs in whatever process state the app is in.
     HC_CONFIG
     # The receiver's prefs.edit{} is apply() (async flush, and the first
     # write also runs a Keystore keygen); killing the process early loses
