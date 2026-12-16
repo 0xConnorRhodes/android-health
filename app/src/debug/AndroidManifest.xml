@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: the e2e local double (backend.py) serves plain
-     HTTP on the emulator's host loopback (10.0.2.2), and cleartext stays
-     off in release — production talks HTTPS only. -->
+<!-- Debug builds only. The SettingsTestReceiver is the e2e hook that
+     configures the app against the local double (backend.py); cleartext
+     is allowed because the double serves plain HTTP on the emulator's
+     host loopback (10.0.2.2). Release builds keep cleartext off —
+     production talks HTTPS only. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+        <receiver
+            android:name="com.connor.health.data.SettingsTestReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.connor.health.SETTINGS_TEST" />
+            </intent-filter>
+        </receiver>
+    </application>
 </manifest>
