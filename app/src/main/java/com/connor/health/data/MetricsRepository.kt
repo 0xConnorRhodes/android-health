@@ -5,7 +5,7 @@ import org.json.JSONObject
 /**
  * Reads/writes health metric readings in `metrics-db` — one doc per
  * reading: `{type, timestamp, ...values}`. Values are atomic numbers:
- * single-quantity types store `amount` + `unit` (weight in pounds, waist in
+ * single-quantity types store `amount` + `unit` (weight in pounds, waist/hips in
  * inches, temperature in Fahrenheit); blood_pressure stores integer
  * `systolic`/`diastolic` (mmHg implied). An optional `note` may ride along.
  */

@@ -1,5 +1,15 @@
 #+title: health changelog
 
+* 2026-12-16 Hips is a first-class metric type
+<2026-12-16 Wed>
+
+Hips joins waist as a known single-quantity metric, stored in inches
+and displayed as "in". It now appears in the add-reading type chips,
+latest-per-type cards on the Metrics landing, and history views, with
+the label "Hips" instead of the generic capitalized fallback. The
+website client (health-web) adds the matching entry to its metric type
+table.
+
 * 2026-12-15 Build shell: platform-tools pin updated to 37.0.1
 <2026-12-15 Tue>
 

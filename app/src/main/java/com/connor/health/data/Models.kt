@@ -122,13 +122,13 @@ data class DaySummary(
 
 /**
  * One reading in `metrics-db`. Values are atomic: a single-quantity type
- * (weight, waist, temperature) carries [amount] + [unit]; blood_pressure
+ * (weight, waist, hips, temperature) carries [amount] + [unit]; blood_pressure
  * carries [systolic]/[diastolic] instead (mmHg implied by the key names).
  */
 data class MetricReading(
     val id: String,
     val rev: String,
-    val type: String,            // weight | waist | temperature | blood_pressure | …
+    val type: String,            // weight | waist | hips | temperature | blood_pressure | …
     val timestamp: String,       // ISO-8601 UTC with Z
     val amount: Double? = null,
     val unit: String? = null,
@@ -154,12 +154,13 @@ data class MetricReading(
 
     companion object {
         /** Types the add/edit form offers even before any reading exists. */
-        val KNOWN_TYPES = listOf("weight", "waist", "temperature", "blood_pressure")
+        val KNOWN_TYPES = listOf("weight", "waist", "hips", "temperature", "blood_pressure")
 
         /** The one fixed unit a single-quantity type is stored in. */
         fun fixedUnit(type: String): String? = when (type) {
             "weight" -> "pounds"
             "waist" -> "inches"
+            "hips" -> "inches"
             "temperature" -> "fahrenheit"
             else -> null
         }
@@ -168,6 +169,7 @@ data class MetricReading(
         fun label(type: String): String = when (type) {
             "weight" -> "Weight"
             "waist" -> "Waist"
+            "hips" -> "Hips"
             "temperature" -> "Temperature"
             "blood_pressure" -> "Blood pressure"
             else -> type.replace('_', ' ').replaceFirstChar { it.uppercase() }

@@ -23,7 +23,7 @@ Four data tabs plus Settings (bottom nav):
   catalog is seeded externally, one-way into CouchDB; the app never
   writes it. Tapping a food logs it, exactly like the Log tab.
 - **Metrics** — health metric readings (weight, blood pressure, waist,
-  temperature and kin): the latest value per type, a per-type history
+  hips, temperature and kin): the latest value per type, a per-type history
   with a line chart, and add/edit/delete. Values are atomic numbers in
   one fixed unit per type (pounds, inches, degrees Fahrenheit; blood
   pressure is systolic/diastolic mmHg).
