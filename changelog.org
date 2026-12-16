@@ -16,7 +16,10 @@ lib.sh one level up): the extraction flattened the directory while the
 scripts kept monorepo-style ../env.sh and ../lib.sh sources, which
 resolved to paths that do not exist. A new scenario covers hips
 end-to-end: landing cards, the add-reading chip, and the saved doc's
-fixed inches unit.
+fixed inches unit. HC_LAUNCH also force-stops the app after the
+configure broadcast: the receiver's async prefs write could lose the
+race against a launch reusing its process, parking the app on the
+Connect screen.
 
 * 2026-12-15 Build shell: platform-tools pin updated to 37.0.1
 <2026-12-15 Tue>

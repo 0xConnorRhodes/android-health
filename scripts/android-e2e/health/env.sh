@@ -117,6 +117,13 @@ HC_LAUNCH() { # configure + cold launch, waits for the Today screen
     adb_e shell am force-stop "$PKG" 2>/dev/null || true
     sleep 1
     HC_CONFIG
+    # The receiver's prefs.edit{} is apply() (async flush); a launch that
+    # reuses the receiver's process can construct the settings store before
+    # the write lands and show Not configured forever. Stop the process so
+    # the launch cold-reads flushed prefs (verified on the pooled fold AVD:
+    # without this the app sits on Connect; with it the tabs render).
+    adb_e shell am force-stop "$PKG" 2>/dev/null || true
+    sleep 1
     e2e_launch "$PKG/.MainActivity"
     e2e_wait_text "FOOD" 30
 }
