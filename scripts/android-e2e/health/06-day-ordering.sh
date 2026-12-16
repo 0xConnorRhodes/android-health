@@ -62,7 +62,9 @@ for d in json.load(sys.stdin):
         break
 ' "$2")
     if [ -n "$rev" ]; then
-        curl -s -o /dev/null -X DELETE \
+        # The doc routes are auth-enforced (the whole point of the double);
+        # the control endpoints are not, so this delete carries credentials.
+        curl -s -o /dev/null -u "$HC_USER:$HC_PASS" -X DELETE \
             "$HC_BASE/$HC_PREFIX$1/$(urlescape "$2")?rev=$rev"
     fi
     return 0
