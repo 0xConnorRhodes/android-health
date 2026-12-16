@@ -38,8 +38,9 @@ e2e_wait_text "Food library" 20
 e2e_wait_text "Banana" 20
 e2e_screenshot 01-library-list
 
-# Search narrows to the match (and finds the medicine by name too).
-e2e_tap_text "Search"
+# Search narrows to the match (and finds the medicine by name too). The
+# field's placeholder ("Search library…") is what the dump exposes.
+e2e_tap_text "Search library…"
 adb_e shell input text "Ibuprofen"
 sleep 2
 e2e_wait_text "Ibuprofen" 15

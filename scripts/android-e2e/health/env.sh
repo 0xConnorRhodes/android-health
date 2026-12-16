@@ -36,8 +36,13 @@ HC_BASE_URL="http://10.0.2.2:${HC_PORT}"
 
 hc_start_backend() {
     if curl -s --max-time 1 "$HC_BASE/__health" | grep -q true; then
-        echo "e2e: port $HC_PORT already serving, stale backend?" >&2
-        return 1
+        # A previous scenario's backend can outlive it: a scenario that
+        # re-registers the EXIT trap (e.g. 05's purge_probes) silently
+        # replaces hc_kill_backend. Reap by command line and start fresh —
+        # sequential local runs only, nothing else binds this port.
+        echo "e2e: stale backend on $HC_PORT, reaping it" >&2
+        pkill -f "backend.py --port $HC_PORT" 2>/dev/null || true
+        sleep 1
     fi
     python3 "$HC_DIR/backend.py" --port "$HC_PORT" >"$HC_LOG" 2>&1 &
     HC_BACKEND_PID=$!

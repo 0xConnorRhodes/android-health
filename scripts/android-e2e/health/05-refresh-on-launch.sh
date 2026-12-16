@@ -70,7 +70,9 @@ for d in json.load(sys.stdin):
         print(d["_id"])
 ' | while read -r id; do hc_del_doc metrics "$id"; done
 }
-trap purge_probes EXIT
+# purge_probes replaces env.sh's hc_kill_backend EXIT trap (a second trap
+# registration wins), so run both — the backend must die with the scenario.
+trap 'purge_probes; hc_kill_backend' EXIT
 
 # --- clean slate ------------------------------------------------------------
 purge_probes
