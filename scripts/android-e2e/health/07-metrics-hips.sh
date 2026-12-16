@@ -63,7 +63,9 @@ sleep 1
 e2e_tap_text "Save"
 e2e_wait_text "Saved Hips" 30
 
-# The landing reflects the new latest hips reading.
+# The landing reflects the new latest hips reading. On failure, print the
+# double's docs so the saved doc's presence/shape is in the artifacts.
+HC_DOCS metrics >"$E2E_OUT/docs-at-wait.json" || true
 e2e_wait_text "43.5 in" 20
 e2e_screenshot 07-metrics-hips-saved
 
