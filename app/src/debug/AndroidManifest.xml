@@ -1,12 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the e2e local double (backend.py) serves plain
+     HTTP on the emulator's host loopback (10.0.2.2), and cleartext stays
+     off in release — production talks HTTPS only. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
-        <receiver
-            android:name="com.connor.health.data.SettingsTestReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.connor.health.SETTINGS_TEST" />
-            </intent-filter>
-        </receiver>
-    </application>
+    <application android:usesCleartextTraffic="true" />
 </manifest>

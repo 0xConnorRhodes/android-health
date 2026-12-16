@@ -19,7 +19,10 @@ end-to-end: landing cards, the add-reading chip, and the saved doc's
 fixed inches unit. HC_LAUNCH also force-stops the app after the
 configure broadcast: the receiver's async prefs write could lose the
 race against a launch reusing its process, parking the app on the
-Connect screen.
+Connect screen. The debug variant now allows cleartext for the local
+double (10.0.2.2 plain HTTP): the split's e2e rewrite never ran on an
+emulator, so the manifest's cleartext ban surfaced there first; release
+builds keep cleartext off (production is HTTPS only).
 
 * 2026-12-15 Build shell: platform-tools pin updated to 37.0.1
 <2026-12-15 Tue>
