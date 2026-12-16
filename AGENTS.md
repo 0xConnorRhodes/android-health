@@ -22,10 +22,10 @@ app/src/main/java/com/connor/health/
 app/src/debug/         # SettingsTestReceiver: the e2e hook that writes
                        # the connection settings from a broadcast (debug
                        # variant only, never in a release APK)
-scripts/android-e2e/   # e2e scenarios; lib.sh is the shared helper
-                       # library, backend.py is an in-memory CouchDB
-                       # double, env.sh starts/seeds it and configures
-                       # the app on device
+scripts/android-e2e/   # e2e harness: lib.sh is the shared helper
+                       # library; the scenarios, backend.py (an in-memory
+                       # CouchDB double) and env.sh (starts/seeds it and
+                       # configures the app on device) live under health/
 scripts/bin/run-checks # the push gate: a thin pointer to the central
                        # check suite
 ```

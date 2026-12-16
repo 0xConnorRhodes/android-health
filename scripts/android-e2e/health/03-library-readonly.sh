@@ -4,7 +4,7 @@
 # lives outside the app (seeded externally, one-way into CouchDB).
 # Read-only scenario: assertions and one search, never a row tap
 # (a tap opens the log-a-food amount dialog, still read-only, but unneeded).
-. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 PKG="${E2E_PKG:?}"
 

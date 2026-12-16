@@ -10,6 +10,14 @@ the label "Hips" instead of the generic capitalized fallback. The
 website client (health-web) adds the matching entry to its metric type
 table.
 
+Alongside, the vendored e2e harness re-nests to the split-repo family
+layout (scenarios, env.sh and backend.py under scripts/android-e2e/health,
+lib.sh one level up): the extraction flattened the directory while the
+scripts kept monorepo-style ../env.sh and ../lib.sh sources, which
+resolved to paths that do not exist. A new scenario covers hips
+end-to-end: landing cards, the add-reading chip, and the saved doc's
+fixed inches unit.
+
 * 2026-12-15 Build shell: platform-tools pin updated to 37.0.1
 <2026-12-15 Tue>
 

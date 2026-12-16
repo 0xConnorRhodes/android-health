@@ -2,7 +2,7 @@
 # health tabs — the four-tab bottom nav exists and each tab lands on its
 # screen, over the seeded local double (read-only scenario: taps and
 # assertions only).
-. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 PKG="${E2E_PKG:?}"
 

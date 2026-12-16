@@ -14,7 +14,7 @@
 # Postures: asserted unfolded, then folded and unfolded again on fold AVDs,
 # each posture gets a screenshot, a status-bar legibility pixel check, and
 # the same ordering + overlap assertions (skipped on non-foldable AVDs).
-. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 PKG="${E2E_PKG:?}"
 

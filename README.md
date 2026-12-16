@@ -67,8 +67,10 @@ APK out: `app/build/outputs/apk/debug/app-debug.apk`.
 ## End-to-end scenarios
 
 `scripts/android-e2e/` carries the e2e harness: `lib.sh` is the shared
-helper library, `backend.py` is an in-memory CouchDB double (the exact
-REST surface the app uses, auth enforced), and `env.sh` starts and
+helper library, and the scenarios plus `env.sh` and `backend.py` live
+under `scripts/android-e2e/health/`. `backend.py` is an in-memory
+CouchDB double (the exact REST surface the app uses, auth enforced);
+`env.sh` starts and
 seeds the double and configures the app on device through a
 debug-only broadcast receiver. The scenarios are fully local: the app
 talks to the double over the emulator's host loopback, and no scenario

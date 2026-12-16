@@ -2,7 +2,7 @@
 # health metrics landing — the Metrics tab lists the latest reading per type
 # against the seeded local double (read-only: no taps into history, no FAB).
 # One synthetic weight reading is seeded; the landing must show it.
-. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 PKG="${E2E_PKG:?}"
 

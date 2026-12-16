@@ -15,7 +15,7 @@
 # Postures: the refresh legs run unfolded; on a fold AVD the scenario then
 # folds and re-asserts Today rendering + status-bar legibility in both
 # postures (skipped on non-foldable AVDs).
-. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 PKG="${E2E_PKG:?}"
 

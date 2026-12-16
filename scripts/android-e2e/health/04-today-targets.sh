@@ -3,7 +3,7 @@
 # "Daily targets" dialog; the scenario SAVES a new target and the write must
 # land in the double's app-settings database (the write half of the dialog,
 # plus the pre-seeded value shown on open).
-. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 PKG="${E2E_PKG:?}"
 
