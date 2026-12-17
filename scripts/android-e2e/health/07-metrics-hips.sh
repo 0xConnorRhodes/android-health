@@ -10,12 +10,17 @@ PKG="${E2E_PKG:?}"
 hc_start_backend
 
 RUN_ID=$(date +%s)
+# Seeds sit in the PREVIOUS hour: the reading saved below gets its
+# timestamp from the EMULATOR's clock, which can lag the host by tens of
+# minutes on a pooled AVD, and a same-hour seed would then be in the app's
+# future and beat the saved reading on the landing.
+SEED_HH=$(date -u -d '1 hour ago' +%Y-%m-%dT%H)
 HC_SEED "{\"dbs\": {
   \"metrics\": [
     {\"_id\": \"seed-waist-$RUN_ID\", \"type\": \"waist\", \"amount\": 42,
-     \"unit\": \"inches\", \"timestamp\": \"$(date -u +%Y-%m-%dT%H):30:00.000Z\"},
+     \"unit\": \"inches\", \"timestamp\": \"${SEED_HH}:30:00.000Z\"},
     {\"_id\": \"seed-hips-$RUN_ID\", \"type\": \"hips\", \"amount\": 41,
-     \"unit\": \"inches\", \"timestamp\": \"$(date -u +%Y-%m-%dT%H):20:00.000Z\"}
+     \"unit\": \"inches\", \"timestamp\": \"${SEED_HH}:20:00.000Z\"}
   ]
 }}"
 
