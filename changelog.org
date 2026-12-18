@@ -1,7 +1,6 @@
 #+title: health changelog
 
-* 2026-12-16 Hips is a first-class metric type
-<2026-12-16 Wed>
+* Hips is a first-class metric type
 
 Hips joins waist as a known single-quantity metric, stored in inches
 and displayed as "in". It now appears in the add-reading type chips,
@@ -24,8 +23,7 @@ double (10.0.2.2 plain HTTP): the split's e2e rewrite never ran on an
 emulator, so the manifest's cleartext ban surfaced there first; release
 builds keep cleartext off (production is HTTPS only).
 
-* 2026-12-15 Build shell: platform-tools pin updated to 37.0.1
-<2026-12-15 Tue>
+* Build shell: platform-tools pin updated to 37.0.1
 
 The repo shell.nix pinned platform-tools 36.0.0, which the pinned
 nixpkgs no longer offers (37.0.1 is the only version it carries
@@ -33,8 +31,7 @@ now), so nix-shell failed while evaluating, before any build
 started. The pin now reads 37.0.1, matching the other split app
 repos. Build tooling only; the app itself is unchanged.
 
-* 2026-12-15 Split out into this repo: on-device connection settings, local-only diagnostics (v22)
-<2026-12-15 Tue>
+* Split out into this repo: on-device connection settings, local-only diagnostics (v22)
 
 Health leaves the monorepo and stands alone here. The split carries one
 app change, following the series' standing pattern: nothing about a
@@ -58,8 +55,7 @@ its own Gradle wrapper and nix shell (JDK 17, AGP 8.7.3, platform 35,
 build-tools 35.0.0), and pushes are gated by the same client-side check
 suite as the other split repos (scripts/bin/run-checks).
 
-* 2026-11-20 Food log day view lists newest entries first (v6)
-<2026-11-20 Fri>
+* Food log day view lists newest entries first (v6)
 
 The Today screen's food and medicine lists now render most recent first:
 the newest entry sits at the top of each section and the least recent at
