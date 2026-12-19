@@ -1,6 +1,6 @@
 #+title: health changelog
 
-* Settings import and Test connection for the CouchDB connection
+* Settings import and Test connection for the CouchDB connection (v23)
 
 First setup no longer means typing the server details by hand. The
 settings page gains an Import settings section at the top: pick a
