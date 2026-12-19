@@ -1,0 +1,243 @@
+package com.connor.health.ui.settings
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import com.connor.health.data.ImportBundle
+import com.connor.health.data.ImportSectionResult
+import com.connor.health.data.InvalidBundleException
+import com.connor.health.data.SettingsImport
+import com.connor.health.data.SettingsStore
+import com.connor.health.data.WrongAppException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Credentials
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+
+/**
+ * Settings import: pick (or be handed) a settings bundle from the
+ * synced settings folder, see which sections it fills, approve once,
+ * and the values land through the same store the settings page saves
+ * with (the password Keystore-encrypted through it). The CouchDB
+ * connection is then probed and the raw outcome shown — the same
+ * request shape the sync engine makes.
+ *
+ * Values are never displayed: the summary names fields, the result
+ * names the section. One approval tap stands between the file and
+ * the store, and a bundle addressed to another app is refused
+ * outright.
+ */
+@Composable
+fun ImportSection(store: SettingsStore, pendingUri: String? = null) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var bundle by remember { mutableStateOf<ImportBundle?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var applying by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<ImportSectionResult>?>(null) }
+
+    fun loadBundle(uri: Uri) {
+        scope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()?.use { it.readText() }
+                        ?: throw InvalidBundleException("Could not read the selected file.")
+                }
+                val parsed = SettingsImport.parse(text)
+                error = null
+                results = null
+                bundle = parsed
+            } catch (e: WrongAppException) {
+                bundle = null
+                results = null
+                error = e.message
+            } catch (e: Exception) {
+                bundle = null
+                results = null
+                error = e.message ?: e.toString()
+            }
+        }
+    }
+
+    // A bundle opened from outside (the synced folder's file browser →
+    // open with this app) arrives as the pending Uri; take it once.
+    LaunchedEffect(pendingUri) {
+        if (!pendingUri.isNullOrBlank()) {
+            loadBundle(Uri.parse(pendingUri))
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) loadBundle(uri) }
+
+    Text("Import settings", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(4.dp))
+    Text(
+        "Fill the connection section from a settings file in your synced " +
+            "folder. You approve what it changes before anything is written.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+
+    if (bundle == null && error == null && results == null) {
+        Text(
+            "Choose settings file",
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clickable {
+                    picker.launch(
+                        arrayOf("application/json", "text/plain", "application/octet-stream")
+                    )
+                }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+        )
+    }
+
+    bundle?.let { parsed ->
+        Spacer(Modifier.height(4.dp))
+        val sections = parsed.fields.mapNotNull { SettingsImport.FIELD_SECTIONS[it.key] }
+            .distinct()
+        if (sections.isNotEmpty()) {
+            Text(
+                "Fills: " + sections.joinToString(", "),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val skipped = parsed.fields.keys.filter { it !in SettingsImport.FIELD_SECTIONS }
+            if (skipped.isNotEmpty()) {
+                Text(
+                    "Not used by this app: " + skipped.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            Text(
+                "No fields this app uses.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                if (applying) return@Button
+                applying = true
+                scope.launch {
+                    val b = bundle
+                    if (b != null) {
+                        SettingsImport.apply(b, store)
+                        // The probe reads the store as it now stands,
+                        // the same values the sync engine reads.
+                        val s = store
+                        val detail = if (s.couchUrl.value.isBlank() || s.dbPrefix.value.isBlank() ||
+                            s.couchUser.value.isBlank() || s.couchPassword.value.isBlank()
+                        ) {
+                            "Failed: server URL, database prefix, username, and password are all needed."
+                        } else {
+                            probeCouch(s.couchUrl.value, s.dbPrefix.value + "app-settings", s.couchUser.value, s.couchPassword.value)
+                        }
+                        results = listOf(
+                            ImportSectionResult("CouchDB connection", detail.startsWith("OK"), detail)
+                        )
+                        bundle = null
+                    }
+                    applying = false
+                }
+            },
+            enabled = !applying && sections.isNotEmpty(),
+        ) { Text(if (applying) "Importing…" else "Import") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = {
+            bundle = null
+            error = null
+        }) { Text("Cancel") }
+    }
+
+    error?.let { message ->
+        Spacer(Modifier.height(4.dp))
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+
+    results?.let { lines ->
+        Spacer(Modifier.height(8.dp))
+        Column {
+            lines.forEach { line ->
+                Text(
+                    "${line.section}: ${line.detail.replace("\n", " | ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (line.ok) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Choose another settings file",
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clickable {
+                    picker.launch(
+                        arrayOf("application/json", "text/plain", "application/octet-stream")
+                    )
+                }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+        )
+    }
+}
+
+/** GET the first synced database with the stored credentials — the
+ *  same request shape the repositories use, read-only. */
+internal suspend fun probeCouch(url: String, db: String, user: String, password: String): String =
+    withContext(Dispatchers.IO) {
+        try {
+            val client = OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .build()
+            val req = Request.Builder()
+                .url("${url.trim().trimEnd('/')}/$db")
+                .header("Authorization", Credentials.basic(user.trim(), password))
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty().take(300)
+                val verdict = if (resp.isSuccessful) "OK" else "Failed"
+                "$verdict: HTTP ${resp.code} ${resp.message}\n$body".trimEnd()
+            }
+        } catch (e: Exception) {
+            "Failed: ${e.javaClass.name}: ${e.message}"
+        }
+    }

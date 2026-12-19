@@ -1,6 +1,7 @@
 package com.connor.health
 
 import android.app.Application
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -18,6 +19,12 @@ import com.connor.health.data.Telemetry
 
 class HealthApp : Application(), HealthDeps {
     val settingsStore: SettingsStore by lazy { SettingsStore(this) }
+
+    /** A settings bundle opened from outside (the synced settings
+     *  folder): MainActivity captures the VIEW intent here, the root
+     *  lands on Settings, and the import section takes the file with
+     *  one approval tap, then this clears. */
+    val pendingImportUri = mutableStateOf<android.net.Uri?>(null)
 
     /** Emits once every time the process comes to the foreground, cold
      *  start and every warm relaunch from the launcher/recents. Screens

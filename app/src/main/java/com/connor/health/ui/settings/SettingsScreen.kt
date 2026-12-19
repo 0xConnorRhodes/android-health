@@ -24,10 +24,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.connor.health.BuildConfig
 import com.connor.health.HealthApp
@@ -41,7 +44,12 @@ import com.connor.health.HealthApp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: HealthApp, modifier: Modifier = Modifier, standalone: Boolean = false) {
+fun SettingsScreen(
+    app: HealthApp,
+    modifier: Modifier = Modifier,
+    standalone: Boolean = false,
+    pendingImportUri: String? = null,
+) {
     val store = app.settingsStore
     val url by store.couchUrl.collectAsState()
     val user by store.couchUser.collectAsState()
@@ -76,6 +84,10 @@ fun SettingsScreen(app: HealthApp, modifier: Modifier = Modifier, standalone: Bo
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
         ) {
+            ImportSection(store = store, pendingUri = pendingImportUri)
+
+            Spacer(Modifier.height(16.dp))
+
             if (standalone) {
                 Text(
                     "Health reads and writes your food log, food catalog, metric " +
@@ -149,6 +161,35 @@ fun SettingsScreen(app: HealthApp, modifier: Modifier = Modifier, standalone: Bo
                 passwordField = ""
                 if (store.couchConfigured()) app.settings.load()
             }) { Text("Save connection") }
+
+            // Test connection: the values as typed (a just-typed password
+            // that has not saved yet still counts), raw result shown.
+            var testResult by remember { mutableStateOf<String?>(null) }
+            var testing by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            TextButton(onClick = {
+                if (testing) return@TextButton
+                testing = true
+                testResult = null
+                scope.launch {
+                    testResult = probeCouch(
+                        urlField,
+                        prefixField + "app-settings",
+                        userField,
+                        passwordField.ifEmpty { store.couchPassword.value },
+                    )
+                    testing = false
+                }
+            }) { Text(if (testing) "Testing..." else "Test connection") }
+            testResult?.let {
+                Text(
+                    it.replace("\n", " | "),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (it.startsWith("OK")) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.error,
+                )
+            }
 
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()

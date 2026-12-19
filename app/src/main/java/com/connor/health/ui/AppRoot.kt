@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,11 +44,21 @@ fun HealthAppRoot(app: HealthApp) {
     // (the gate collects the store's configured StateFlow; a plain read here
     // would never recompose).
     val configured by app.settingsStore.configured.collectAsState()
+    // A settings bundle opened from outside lands on Settings for the
+    // one approval tap; the import section takes the file and clears
+    // the hand-off.
+    val pendingImport = app.pendingImportUri.value
+    var tab by remember { mutableStateOf(Tab.Today) }
+    LaunchedEffect(pendingImport) {
+        if (pendingImport != null) {
+            tab = Tab.Settings
+            app.pendingImportUri.value = null
+        }
+    }
     if (!configured) {
-        SettingsScreen(app = app, standalone = true)
+        SettingsScreen(app = app, standalone = true, pendingImportUri = pendingImport?.toString())
         return
     }
-    var tab by remember { mutableStateOf(Tab.Today) }
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -67,7 +78,11 @@ fun HealthAppRoot(app: HealthApp) {
             Tab.Log -> LogFoodScreen(Modifier.padding(inner))
             Tab.Library -> LibraryScreen(Modifier.padding(inner))
             Tab.Metrics -> MetricsScreen(Modifier.padding(inner))
-            Tab.Settings -> SettingsScreen(app = app, modifier = Modifier.padding(inner))
+            Tab.Settings -> SettingsScreen(
+                app = app,
+                modifier = Modifier.padding(inner),
+                pendingImportUri = pendingImport?.toString(),
+            )
         }
     }
 }
