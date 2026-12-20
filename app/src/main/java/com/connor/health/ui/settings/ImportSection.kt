@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.connor.health.data.ImportBundle
 import com.connor.health.data.ImportSectionResult
 import com.connor.health.data.InvalidBundleException
+import com.connor.health.data.AdbImport
 import com.connor.health.data.SettingsImport
 import com.connor.health.data.SettingsStore
 import com.connor.health.data.WrongAppException
@@ -36,6 +37,8 @@ import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * Settings import: pick (or be handed) a settings bundle from the
@@ -105,6 +108,31 @@ fun ImportSection(store: SettingsStore, pendingUri: String? = null) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(8.dp))
+
+    // The ADB pairing: when allowed, an adb shell can apply a bundle
+    // for this app without the tap (data/AdbImport.kt). Toggled here
+    // so it can also be revoked without touching app data.
+    var adbAllowed by remember { mutableStateOf(AdbImport.approved(context)) }
+    Spacer(Modifier.height(4.dp))
+    Row {
+        Text(
+            "ADB import: " + if (adbAllowed) "always allowed" else "asks every time",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+        )
+        Text(
+            if (adbAllowed) "Revoke" else "Allow",
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .clickable {
+                    AdbImport.setApproved(context, !adbAllowed)
+                    adbAllowed = !adbAllowed
+                }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+        )
+    }
 
     if (bundle == null && error == null && results == null) {
         Text(
