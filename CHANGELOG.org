@@ -1,4 +1,4 @@
-* Launch crash fixed: the settings-import provider and activity are named correctly in the manifest
+* Launch crash fixed: the settings-import provider and activity are named correctly in the manifest (v27)
 
 The manifest named the ADB settings-import provider and activity
 under a data subpackage where no such classes exist, so Android
